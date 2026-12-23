@@ -50,6 +50,7 @@ for (const name of ["Mossback Quarry", "Anvil Widow", "Lantern Ferry", "Two Burg
     console.log(`  ${await page.locator("mark").innerText()}: ${took} ms, ${await page.evaluate(loudness)}`);
   }
   await page.screenshot({ path: `${shots}/settings.png` });
+  console.log(`  ${await page.evaluate(landing)}`);
 }
 
 const layers = () =>
@@ -70,6 +71,27 @@ await page.getByRole("button", { name: "Two Burglars, One Ladder", exact: true }
 await page.waitForFunction(READY, undefined, { timeout: 60000 });
 console.log("off after starting again:", await layers());
 await browser.close();
+
+/** Records where the music is just before and after a change of tempo, which should land on a bar. */
+async function landing() {
+  const { player } = probe;
+  const { began: before, seconds } = player.now.take;
+  const { beats, meter } = player.piece;
+  await player.change({ tempo: 1, up: 0, room: 1 });
+  const { began, seconds: after } = player.now.take;
+  // both takes agree on the bar at only one moment, where their positions match
+  const turned = (time: number, start: number, length: number) => (time - start) / ((length * meter) / beats);
+  const now = player.context.currentTime;
+  let best = [9, 0];
+  for (let time = now - 1; time < now + 1; time += 0.0005) {
+    const [a, b] = [turned(time, before, seconds), turned(time, began, after)];
+    const bars = beats / meter;
+    const gap = Math.abs(((a - b + bars * 1.5) % bars) - bars / 2);
+    if (gap < best[0]) best = [gap, a];
+  }
+  const off = Math.abs(best[1] - Math.round(best[1]));
+  return `changed ${off.toFixed(3)} of a bar from a bar line`;
+}
 
 /** The loop's length and highest peak. */
 function loudness() {

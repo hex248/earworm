@@ -9,8 +9,8 @@ import { type Rendered, render } from "./render";
 const FADE = 0.25;
 /** The full mix and the layers sound the same, so swapping them only has to avoid a click. */
 const SWAP = 0.04;
-/** Two versions of a piece sound different, so one has to melt into the other. */
-const MELT = 0.2;
+/** Two versions of a piece sound different, so one gives way to the other just before a bar begins. */
+const TURN = 0.08;
 const VOLUME = 0.85;
 
 /** One version of a piece, looping: the MP3 of its full mix, or its rendered layers. */
@@ -118,7 +118,7 @@ export class Player {
     await this.render(now);
   }
 
-  /** Renders the piece again with these settings, then swaps to it at the same point in the music. */
+  /** Renders the piece again with these settings, then swaps to it as the next bar begins. */
   async change(settings: Settings) {
     const { now } = this;
     if (!now || same(settings, now.settings)) return;
@@ -157,7 +157,13 @@ export class Player {
       now.clips ??= loadPack(`/pieces/${piece.file}`, now.stop.signal);
       const rendered = await render(await this.module, piece.at, settings, await now.clips, signal);
       signal.throwIfAborted();
-      this.swap(now, settings, rendered);
+      const next = this.prepare(settings, rendered);
+      if (!same(settings, now.take.settings)) {
+        await sleep(this.nextBar(now) - this.context.currentTime - 0.3);
+        if (signal.aborted) next.out.disconnect();
+        signal.throwIfAborted();
+      }
+      this.swap(now, next);
     } catch (error) {
       if (signal.aborted) return;
       console.error("Couldn't render the layers.", error);
@@ -170,8 +176,8 @@ export class Player {
     this.onchange();
   }
 
-  private swap(now: Playing, settings: Settings, { about, layers }: Rendered) {
-    const old = now.take;
+  /** Builds a take that's ready to start. Filling its buffers is slow, so it's done ahead of time. */
+  private prepare(settings: Settings, { about, layers }: Rendered): Take {
     const out = this.output();
     const sources: AudioBufferSourceNode[] = [];
     const faders: Take["layers"] = new Map();
@@ -180,22 +186,37 @@ export class Player {
       buffer.copyToChannel(left, 0);
       buffer.copyToChannel(right, 1);
       const gain = this.context.createGain();
-      gain.gain.value = this.isOn(about.layers[i]) ? 1 : 0;
       gain.connect(out);
       sources.push(this.loop(buffer, gain, 0, about.seconds));
       faders.set(about.layers[i], { gain, level });
     }
-    // filling the buffers takes a while, so the moment to swap is only chosen now
-    const start = this.context.currentTime + 0.1;
-    const offset = progress(old, start) * about.seconds;
-    for (const source of sources) source.start(start, offset);
-    const fade = same(settings, old.settings) ? SWAP : MELT;
-    out.gain.setValueAtTime(0, start);
-    out.gain.linearRampToValueAtTime(1, start + fade);
+    return { settings, began: 0, seconds: about.seconds, out, sources, layers: faders };
+  }
+
+  /** The time the next bar begins, leaving long enough to schedule a swap. */
+  private nextBar({ piece, take }: Playing) {
+    const bar = (take.seconds * piece.meter) / piece.beats;
+    const soonest = this.context.currentTime + 0.1 + TURN;
+    return take.began + Math.ceil((soonest - take.began) / bar) * bar;
+  }
+
+  /** Swaps takes at the same point in the music: at once if they sound the same, or else on the next bar. */
+  private swap(now: Playing, next: Take) {
+    const old = now.take;
+    const alike = same(next.settings, old.settings);
+    const fade = alike ? SWAP : TURN;
+    const done = alike ? this.context.currentTime + 0.1 + fade : this.nextBar(now);
+    const start = done - fade;
+    const offset = (progress(old, done) * next.seconds - fade + next.seconds) % next.seconds;
+    next.began = start - offset;
+    for (const [layer, { gain }] of next.layers ?? []) gain.gain.value = this.isOn(layer) ? 1 : 0;
+    for (const source of next.sources) source.start(start, offset);
+    next.out.gain.setValueAtTime(0, start);
+    next.out.gain.linearRampToValueAtTime(1, done);
     old.out.gain.setValueAtTime(1, start);
-    old.out.gain.linearRampToValueAtTime(0, start + fade);
-    end(old, start + fade);
-    now.take = { settings, began: start - offset, seconds: about.seconds, out, sources, layers: faders };
+    old.out.gain.linearRampToValueAtTime(0, done);
+    end(old, done);
+    now.take = next;
   }
 
   /** A silent output for one take. */
@@ -234,4 +255,8 @@ function progress({ began, seconds }: Take, time: number) {
 function end({ sources, out }: Take, time: number) {
   sources[0].onended = () => out.disconnect();
   for (const source of sources) source.stop(time);
+}
+
+function sleep(seconds: number) {
+  return new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 }

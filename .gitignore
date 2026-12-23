@@ -5,3 +5,4 @@ out/
 /showcase/refs/
 node_modules/
 /showcase/shots/
+dist/

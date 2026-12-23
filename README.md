@@ -54,6 +54,16 @@ Give your agent [`skills/earworm/SKILL.md`](skills/earworm/SKILL.md). It covers 
 - **Loops without a seam:** the reverb's tail is folded onto the start.
 - **Exports layers:** fade them in as a scene builds. Together they match the full mix.
 
+## Showcase
+
+[`showcase/`](showcase) is a web page where a clay worm plays the pieces, rendered in your browser by the same Blood engine. You can fade each layer and change the tempo, key and room.
+
+```sh
+showcase/fetch.sh        # download the built music, or make it with showcase/build.sh
+cd showcase/web
+bun install && bun run dev
+```
+
 ## Credits
 
 - The orchestra is [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, released under CC0. earworm downloads it and doesn't include it.

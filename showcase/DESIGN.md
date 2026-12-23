@@ -23,3 +23,4 @@ A plasticine worm, filmed in stop motion, plays earworm's pieces in its burrow.
 - Browser checks are headless and muted.
 - Judge everything through the real renderer.
 - `build.sh` makes what the page downloads. `web/scripts/check-player.ts` plays every piece and checks the layers line up.
+- `fetch.sh` downloads a released copy of what `build.sh` makes. Vercel uses it, because it has no Blood compiler or recordings.

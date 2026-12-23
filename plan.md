@@ -47,7 +47,7 @@ See `pieces/quarry/main.blood` for a whole one. A piece is its own Blood package
 
 ## Milestone 1: the quarry theme
 
-Reference: `~/work/cog/music/out/`, a 91.43 s loop with six layers.
+Reference: cog's own render, a 91.43 s loop with six layers.
 
 | Layer | LUFS |
 |---|---|

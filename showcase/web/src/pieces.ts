@@ -7,8 +7,9 @@ export interface PieceInfo {
   at: number;
   title: string;
   bpm: number;
-  /** How many beats its loop lasts. */
+  /** How many beats its loop lasts, and how many are in a bar. */
   beats: number;
+  meter: number;
   /** Its key: a note, then a mode. */
   root: string;
   mode: string;
@@ -25,6 +26,7 @@ export const PIECES: PieceInfo[] = [
     title: "Mossback Quarry",
     bpm: 84,
     beats: 128,
+    meter: 4,
     root: "D",
     mode: "major",
     nod: 1,
@@ -36,6 +38,7 @@ export const PIECES: PieceInfo[] = [
     title: "Anvil Widow",
     bpm: 100,
     beats: 128,
+    meter: 4,
     root: "F",
     mode: "phrygian",
     nod: 1,
@@ -47,6 +50,7 @@ export const PIECES: PieceInfo[] = [
     title: "Lantern Ferry",
     bpm: 144,
     beats: 192,
+    meter: 6,
     root: "E♭",
     mode: "mixolydian",
     nod: 3,
@@ -58,6 +62,7 @@ export const PIECES: PieceInfo[] = [
     title: "Two Burglars, One Ladder",
     bpm: 176,
     beats: 176,
+    meter: 4,
     root: "B♭",
     mode: "major",
     nod: 2,

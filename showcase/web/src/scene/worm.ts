@@ -41,7 +41,7 @@ export interface Hearing {
 export class Worm extends THREE.Group {
   private readonly segments: THREE.Mesh[] = [];
   private readonly rest: THREE.Vector3[] = [];
-  private readonly head = new THREE.Group();
+  readonly head = new THREE.Group();
   private readonly pupils: THREE.Mesh[] = [];
   private brow?: THREE.Mesh;
 
@@ -264,7 +264,7 @@ export class Worm extends THREE.Group {
       return [at.x + Math.cos(a) * wide, at.y, at.z + Math.sin(a) * wide];
     });
     const wire = roll(path(...curl), () => 0.03, turns * 14, 8);
-    put(this.head, wire, { color: CLAY.pad, roughness: 0.5, worked: 0.3 });
+    put(this.head, wire, { color: CLAY.pad, roughness: 0.5, worked: 0.3 }).name = "lead";
   }
 }
 

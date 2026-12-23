@@ -106,6 +106,71 @@ priv fn braam(mut out: [f32], e: Event, swell: f64, rub: f64, left: f64, right: 
     }
 }
 
+/// Two players of the same notes, panned apart. Every string goes through one amplifier, so a power chord
+/// growls as one sound, then a speaker cabinet takes off the fizz and the boom.
+priv fn guitar(mut out: [f32], e: Event, mute: f64, power: bool, left: f64, right: f64) {
+    let chord: [i32; 3] = [0, 7, 12]
+    let s = slot(out, e, e.length + e.touch.release, left, right)
+    let rate = RATE_F.to_f32()
+    for player in 0..2u64 {
+        let strings = audio.new_pluck_pool(if power { 3 } else { 1 })
+        for i in 0..strings.len() {
+            let hz = midi_hz((e.midi + chord[i]).to_f64()) * FAST
+            // no two players are quite in tune
+            let bent = hz * std.f64.exp2((player.to_f64() - 0.5) * 0.06 / 12.0)
+            let damping = 0.12 + 0.6 * mute
+            strings[i].trigger(bent.to_f32(), 0.9, 0.0, damping.to_f32(), 0.14, (0.9 - 0.35 * mute).to_f32(), 0.0, note_seed(e) + player * 977 + i)
+        }
+        let amp = audio.TapeSaturator4x.new()
+        amp.set_sample_rate(rate)
+        let tight = audio.CytomicSvf.new_at_sr(90.0, 0.7, rate)
+        let rumble = audio.CytomicSvf.new_at_sr(75.0, 0.7, rate)
+        let bite = audio.CytomicSvf.new_at_sr(3600.0, 0.9, rate)
+        let cone = audio.CytomicSvf.new_at_sr(4600.0, 0.6, rate)
+        for i in 0..s.frames {
+            let v: f32 = 0.0
+            for string in mut strings {
+                let (l, r) = string.step()
+                v += (l + r) * 0.5
+            }
+            let (hot, _) = amp.step(tight.step(.HighPass, v) * 24.0, 0.0, 1.0, 0.3)
+            let speaker = cone.step(.LowPass, bite.step(.LowPass, rumble.step(.HighPass, hot))).to_f64()
+            let level = hold(e, i.to_f64() / RATE_F) * e.velocity * 0.5
+            let side = if player == 0 { 1.0 } else { 0.25 }
+            put(mut out, s, i, speaker * level * side, speaker * level * (1.25 - side))
+        }
+    }
+}
+
+priv const SINGERS: u64 = 10
+
+/// A section of singers, each a little out of tune and out of time with the rest.
+priv fn choir(mut out: [f32], e: Event, vowel: Vowel, left: f64, right: f64) {
+    let part = if e.midi < 50 { audio.VoicePart.Bass } else if e.midi < 60 { audio.VoicePart.Tenor } else if e.midi < 69 { audio.VoicePart.Alto } else { audio.VoicePart.Soprano }
+    let sung: audio.Vowel = match vowel { .Ah => .A, .Oh => .O, .Oo => .U }
+    let bright: f64 = match vowel { .Ah => 0.8, .Oh => 0.65, .Oo => 0.5 }
+    // the package's voices are all chest, which hides an open vowel
+    let thin: f32 = match vowel { .Ah => 480.0, .Oh => 300.0, .Oo => 60.0 }
+    let s = slot(out, e, e.length + e.touch.release, left, right)
+    let dice = note_seed(e)
+    for n in 0..SINGERS {
+        let voice = audio.VocalVoice.new_part(part)
+        let place = (n.to_f64() + 0.5) / SINGERS.to_f64() * 2.0 - 1.0
+        let sharp = audio.rng_bipolar(mut dice).to_f64() * 0.1
+        let late = ((audio.rng_bipolar(mut dice).to_f64() + 1.0) * 0.02 * RATE_F).to_u64()
+        let wobble = 5.1 + audio.rng_bipolar(mut dice) * 0.6
+        let hz = midi_hz(e.midi.to_f64() + sharp) * FAST
+        voice.trigger(hz.to_f32(), s.frames + 1, 0.8, (place * 0.8).to_f32(), sung, sung, 0.0, 60.0, 200.0, 0.16, bright.to_f32(), 28.0, wobble, 5.0, 0.0, 0.0, 0.0, dice)
+        let clear_l = audio.CytomicSvf.new_at_sr(thin, 0.7, RATE_F.to_f32())
+        let clear_r = audio.CytomicSvf.new_at_sr(thin, 0.7, RATE_F.to_f32())
+        for i in late..s.frames {
+            let (l, r) = voice.step()
+            let level = hold(e, i.to_f64() / RATE_F) * e.velocity * 0.3
+            put(mut out, s, i, clear_l.step(.HighPass, l).to_f64() * level, clear_r.step(.HighPass, r).to_f64() * level)
+        }
+    }
+}
+
 /// Distorts a whole part. It is brought to a known level first, so `drive` means the same for every part.
 priv fn crunch(mut samples: [f32], drive: f64) {
     let peak: f32 = 0.0

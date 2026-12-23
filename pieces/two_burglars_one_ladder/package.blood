@@ -1,0 +1,6 @@
+Package {
+    name: "two_burglars_one_ladder"
+    entry: "two_burglars_one_ladder.main"
+    caps: [.Fs, .Env, .Stdio, .Scheduler]
+    deps: [Dep { name: "earworm", source: .Path { path: "../../engine" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }]
+}

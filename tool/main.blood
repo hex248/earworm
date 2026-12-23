@@ -45,8 +45,10 @@ pub enum Command {
         @cli.Command(help: "Print as JSON, one line per file")
         json: bool
     }
-    @cli.Command(help: "Download the recorded instruments, about 400 MB. Files already there are kept")
+    @cli.Command(help: "Download the recorded instruments a piece plays, or all of them, about 700 MB. Files already there are kept")
     Samples {
+        @cli.Command(positional: true, help: "A piece, such as quarry. Leave it out for everything")
+        piece: Option<str>
         @cli.Command(help: "Samples folder. Defaults to EARWORM_SAMPLES, then ~/.local/share/earworm/samples")
         samples: Option<str>
     }
@@ -65,7 +67,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Proc
             .Export { piece, out, kbps, samples } => export(piece, out, kbps, earworm.samples_folder(samples))?
             .New { name } => start(name)?
             .Analysis { files, json } => measure(files, json)?
-            .Samples { samples } => download(earworm.samples_folder(samples))?
+            .Samples { piece, samples } => download(piece, earworm.samples_folder(samples))?
         }
         0
     } catch {
@@ -123,13 +125,25 @@ priv fn measure(files: Vec<str>, json: bool) needs { std.sys.Fs, std.sys.Stdio }
 /// Files fetched at once.
 priv const BATCH: u64 = 8
 
-/// Fetches every missing recording and checks it against its hash before keeping it.
-priv fn download(folder: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Refused, std.sys.IoError } {
+/// The part of a piece's `info` that says what it needs.
+@derive(std.Json)
+priv struct Needs { recordings: Vec<str> }
+
+/// Fetches every missing recording, or only the ones a piece plays, and checks it against its hash before keeping it.
+priv fn download(piece: Option<str>, folder: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Refused, std.sys.IoError } {
+    let wanted = [r.file.clone() for r in earworm.RECORDINGS]
+    if piece is .Some(name) {
+        wanted = try { std.json.decode<Needs>(run_piece(name, ["info"], true)?)?.recordings } catch {
+            std.json.Bad { .. } => fail Refused { message: "$name printed something other than its info" }
+            _ => ?
+        }
+    }
     let missing: Vec<u64> = []
     for i in 0..earworm.RECORDINGS.len() {
+        if !wanted.contains(earworm.RECORDINGS[i].file) { continue }
         if !std.sys.Fs.exists("$folder/${earworm.RECORDINGS[i].file}")? { missing.push(i) }
     }
-    std.sys.Stdio.eprintln("${missing.len()} of ${earworm.RECORDINGS.len()} recordings to download into $folder")
+    std.sys.Stdio.eprintln("${missing.len()} of ${wanted.len()} recordings to download into $folder")
     let from: u64 = 0
     while from < missing.len() {
         let batch = missing.slice(from, std.num.min(from + BATCH, missing.len()))

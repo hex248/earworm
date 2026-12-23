@@ -90,3 +90,12 @@ test "a recording's address escapes awkward names, and hashes match git's" {
     assert r.url().ends_with("/a%20b/C%234.wav")
     assert git_hash("hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"
 }
+
+test "repeated notes take turns between two takes" {
+    let part = Part.new("riff", SHORT, loose: 0.0)
+    for n in melody("C3:1 C3:1 D3:1 C3:1", SHORT)? { part.play(.CellosShort, n, 0.8) }
+    assert [e.take for e in part.events] == [0, 1, 0, 0]
+    let (a, b) = (nearest(.CellosShort, 48, 0), nearest(.CellosShort, 48, 1))
+    assert a != b && RECORDINGS[a].take == 0 && RECORDINGS[b].take == 1
+    assert nearest(.Flute, 72, 1) == nearest(.Flute, 72, 0)
+}

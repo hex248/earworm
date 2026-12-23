@@ -29,6 +29,64 @@ pub enum Instrument {
     CymbalSwell
     /// Midi 60 to 67 are eight different shakes.
     Shaker
+    /// The strings again, in short, biting strokes.
+    ViolinsShort
+    ViolasShort
+    CellosShort
+    DoubleBassShort
+    /// The strings again, trembling on each note.
+    ViolinsTremolo
+    ViolasTremolo
+    CellosTremolo
+    /// Plucked violins.
+    PizzicatoViolins
+    /// One bowed double bass.
+    DoubleBass
+    Trombone
+    TromboneShort
+    Tuba
+    TubaShort
+    HornShort
+    TrumpetShort
+    /// A trumpet with a straight mute: thin, nasal and comic.
+    MutedTrumpet
+    Bassoon
+    BassoonShort
+    FluteShort
+    OboeShort
+    ClarinetShort
+    Piccolo
+    PiccoloShort
+    Marimba
+    Xylophone
+    /// A church organ.
+    Organ
+    /// The rest of the recordings are unpitched: play them at midi 60, or bend them a little around it.
+    Anvil
+    BrakeDrum
+    GiantDrum
+    BassDrum
+    /// Midi 60 is the low tom and 61 the high one.
+    Toms
+    Gong
+    SnareDrum
+    SnareRoll
+    Woodblock
+    Claves
+    Cowbell
+    Triangle
+    Tambourine
+    Sleighbells
+    /// A sharp crack, like a whip.
+    Slapstick
+    /// A rattle that shakes itself out.
+    Vibraslap
+    Guiro
+    Ratchet
+    /// A wobbling metal cartoon spring.
+    Flexatone
+    /// A sweep up the chimes.
+    WindChimes
     /// A handheld console's pulse wave. `duty` is the pulse width. A higher `decay` is pluckier.
     Chip { duty: f64 = 0.5, decay: f64 = 2.2 }
     /// A tight, hard kick drum. Midi 22 to 43 sets its pitch, and about 31 suits most pieces.
@@ -45,11 +103,26 @@ pub enum Instrument {
     /// Giant low brass that swells open over `swell` seconds. `rub` adds a clashing voice that many
     /// semitones up: 1 grinds, 6 is a tritone, 0 is clean.
     Braam { swell: f64 = 0.5, rub: f64 = 0.0 }
+    /// Two distorted guitars, one on each side. `power` adds the fifth and octave to every note, and `mute`,
+    /// from 0 to 1, chokes the strings with the palm.
+    Guitar { mute: f64 = 0.0, power: bool = true }
+    /// A wordless choir. Basses, tenors, altos and sopranos each take the notes in their range.
+    Choir { vowel: Vowel = .Ah }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Vowel {
+    /// Open and bright.
+    Ah
+    /// Round and dark.
+    Oh
+    /// Closed and soft.
+    Oo
 }
 
 /// Whether it plays recordings, which have to be loaded first.
 pub fn Instrument.recorded(i: Instrument) -> bool {
-    !(i is .Chip { .. } | .Kick | .Boom { .. } | .Snare | .Hat { .. } | .Growl { .. } | .Braam { .. })
+    !(i is .Chip { .. } | .Kick | .Boom { .. } | .Snare | .Hat { .. } | .Growl { .. } | .Braam { .. } | .Guitar { .. } | .Choir { .. })
 }
 
 /// The lowest and highest midi notes a synthesised instrument can play.
@@ -59,6 +132,8 @@ priv fn synth_range(i: Instrument) -> (i32, i32) {
         .Snare => (48, 60)
         .Growl { .. } => (21, 72)
         .Braam { .. } => (22, 72)
+        .Guitar { .. } => (28, 76)
+        .Choir { .. } => (36, 84)
         _ => (LOWEST, HIGHEST)
     }
 }
@@ -70,6 +145,8 @@ pub fn Instrument.name(i: Instrument) -> str {
         .Hat { open } => if open { "Open hat" } else { "Hat" }
         .Growl { .. } => "Growl"
         .Braam { .. } => "Braam"
+        .Guitar { .. } => "Guitar"
+        .Choir { .. } => "Choir"
         _ => "$i".replace("Instrument.", "")
     }
 }
@@ -85,6 +162,8 @@ pub struct Recording {
     start: u64
     /// Brings every recording to the same loudness just after the attack.
     gain: f64
+    /// Some instruments were recorded twice, as takes 0 and 1, so repeated notes needn't sound identical.
+    take: u64 = 0
     /// Its place in the VSCO repository, and the git hash of its contents.
     path: str
     hash: str

@@ -21,4 +21,4 @@ case ":$PATH:" in
   *) echo "add $bin to your PATH to use it" ;;
 esac
 command -v ffmpeg >/dev/null || echo "install ffmpeg if you want to export MP3s"
-echo "next: earworm samples   (downloads the orchestra, about 400 MB)"
+echo "next: earworm samples quarry && earworm render quarry"

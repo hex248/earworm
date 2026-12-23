@@ -30,11 +30,7 @@ pub fn run(piece: Result<Piece, BadScore>) -> u8 needs { std.sys.Env, std.sys.Fs
         }
         match command {
             .Render { out, samples, json } => render_files(p, out, samples_folder(samples), json)?
-            .Info { json } => {
-                // finds notes out of an instrument's reach
-                let _ = p.uses()?
-                std.sys.Stdio.write_out(describe(p, json))?
-            }
+            .Info { json } => std.sys.Stdio.write_out(describe(p, json)?)?
         }
         0
     } catch {
@@ -121,8 +117,11 @@ priv fn render_files(p: Piece, out: str, samples: str, json: bool)
     if report.held is .Some(h) {
         text.push("  quieter than the ${tenth(h.wanted_lufs)} LUFS it asked for: ${h.part} peaks in bar ${h.bar}. Give it some drive, or a lower lufs\n")
     }
-    text.push("  LUFS every four bars, with - for silence\n${row("full", report.phrases)}")
-    for l in report.layers { text.push(row(l.name, l.phrases)) }
+    text.push("  LUFS every four bars, with - for silence\n")
+    let width: u64 = 4
+    for l in report.layers { width = std.num.max(width, l.name.len()) }
+    text.push(row("full", width, report.phrases))
+    for l in report.layers { text.push(row(l.name, width, l.phrases)) }
     text.push("  ${report.file}\n")
     for l in report.layers { text.push("  ${l.file}\n") }
     std.sys.Stdio.write_out(text)?
@@ -150,11 +149,14 @@ priv struct Info {
     layers: Vec<str>
     parts: Vec<PartInfo>
     tunes: Vec<TuneReport>
+    /// The files it needs from the samples folder.
+    recordings: Vec<str>
 }
 
-priv fn describe(p: Piece, json: bool) -> str {
+priv fn describe(p: Piece, json: bool) -> str fails { BadScore } {
+    let recordings = [RECORDINGS[u.recording].file.clone() for u in p.uses()?]
     let parts = [part_info(part) for part in p.parts]
-    let info = Info { name: p.name.clone(), bpm: p.time.bpm, meter: p.time.meter, bars: p.time.bars, seconds: p.loop_seconds(), layers: p.layers(), parts, tunes: p.tunes() }
+    let info = Info { name: p.name.clone(), bpm: p.time.bpm, meter: p.time.meter, bars: p.time.bars, seconds: p.loop_seconds(), layers: p.layers(), parts, tunes: p.tunes(), recordings }
     if json { return "${std.json.encode(info)}\n" }
     let text = "${info.name}  ${info.bars} bars of ${beats_text(info.meter)} at ${beats_text(info.bpm)} bpm, ${tenth(info.seconds)} s loop\n"
     for i in info.parts {
@@ -177,17 +179,15 @@ priv fn part_info(part: Part) -> PartInfo {
 }
 
 /// One line of the loudness table.
-priv fn row(name: str, levels: Vec<f64>) -> str {
-    let line = "    ${pad(name, 0 - 12)}"
-    for x in levels { line.push(pad(if x < -60.0 { "-" } else { tenth(x) }, 7)) }
+priv fn row(name: str, width: u64, levels: Vec<f64>) -> str {
+    let line = "    ${name}${std.text.repeat(" ", width - name.len())}"
+    for x in levels {
+        let level = if x < -60.0 { "-" } else { tenth(x) }
+        line.push(std.text.repeat(" ", std.u64.saturating_sub(7, level.len())))
+        line.push(level)
+    }
     line.push("\n")
     line
-}
-
-/// Fills `text` out to `width`: on its left, or on its right if `width` is negative.
-priv fn pad(text: str, width: i64) -> str {
-    let gap = std.text.repeat(" ", std.u64.saturating_sub(width.abs().to_u64(), text.len()))
-    if width < 0 { "$text$gap" } else { "$gap$text" }
 }
 
 priv fn tenth(x: f64) -> str { "${std.f64.round(x * 10.0) / 10.0}" }

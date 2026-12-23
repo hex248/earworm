@@ -86,7 +86,7 @@ Done when each layer is within 0.5 LU of the reference, the loop join passes the
 
 **The trial:** a fresh agent wrote `pieces/anvil_widow`, heavy boss music, from the guide alone. It found that recorded strings speak up to 0.2 s late, which hid fast notes, so notes can now start inside a recording (`skip`). It also led to ties, loudness for each layer, and range checks in `info`.
 
-**Missing sounds it wanted:** trombone, tuba, choir, distorted guitar, metal hits and taiko.
+**Missing sounds it wanted:** trombone, tuba, choir, distorted guitar, metal hits and taiko. Added since, along with real short and tremolo strings, organ, mallets, bassoon, muted trumpet and percussion. Guitar and choir are synthesised, and the rest are VSCO recordings.
 
 You approved the boss piece by ear.
 

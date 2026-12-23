@@ -33,9 +33,11 @@ earworm needs [Blood](https://github.com/anomalyco/blood#get-started), and ffmpe
 ```sh
 git clone https://github.com/hex248/earworm && cd earworm
 ./install.sh
-earworm samples      # downloads the recorded orchestra, about 400 MB
+earworm samples quarry   # downloads the recordings this piece plays
 earworm render quarry
 ```
+
+`earworm samples` alone downloads every recording, about 700 MB.
 
 Run `earworm` from this folder, with `blood` on your PATH. Pieces live in `pieces/`.
 
@@ -55,6 +57,6 @@ Give your agent [`skills/earworm/SKILL.md`](skills/earworm/SKILL.md). It covers 
 ## Credits
 
 - The orchestra is [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, released under CC0. earworm downloads it and doesn't include it.
-- The bass, brass, kick and hats build on synths from Blood's `audio` package.
+- The guitar, choir, bass, braam, kick and hats build on synths from Blood's `audio` package.
 
 MIT licensed.

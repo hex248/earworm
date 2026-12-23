@@ -19,7 +19,7 @@ priv const PIECE: str = """
     priv const MELODY: str = "E5:1.5 D5:.5 C5:2 | A4:3 -:1 | F5:1.5 E5:.5 D5:2 | B4:3 -:1"
 
     pub fn piece() -> earworm.Piece fails { earworm.BadScore } {
-        let chords = earworm.harmony(HARMONY, TIME, earworm.Range {})?
+        let chords = earworm.harmony(HARMONY, TIME)?
         let melody = earworm.melody(MELODY, TIME)?
 
         let piece = earworm.Piece.new("NAME", TIME, lufs: -17.5)

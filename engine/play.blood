@@ -12,13 +12,15 @@ priv fn perform(mut out: [f32], e: Event, bank: Bank) {
         .Hat { open } => hat(mut out, e, open, left, right)
         .Growl { cutoff, grit } => growl(mut out, e, cutoff, grit, left, right)
         .Braam { swell, rub } => braam(mut out, e, swell, rub, left, right)
+        .Guitar { mute, power } => guitar(mut out, e, mute, power, left, right)
+        .Choir { vowel } => choir(mut out, e, vowel, left, right)
         _ => recorded(mut out, e, bank, left, right)
     }
 }
 
 /// Plays a recording at the speed that gives the right pitch.
 priv fn recorded(mut out: [f32], e: Event, bank: Bank, left: f64, right: f64) {
-    let at = nearest(e.instrument, e.midi)
+    let at = nearest(e.instrument, e.midi, e.take)
     let clip = bank.clips[at]
     let samples = clip.samples.view_of()
     let step = bend(at, e.midi)

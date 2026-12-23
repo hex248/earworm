@@ -41,6 +41,8 @@ pub struct Event {
     midi: i32
     velocity: f64
     touch: Touch
+    /// Which take of a recording to use, where there are two.
+    take: u64 = 0
 }
 
 pub struct PartOptions {
@@ -89,6 +91,14 @@ pub fn Part.new(name: str, time: Time, options: PartOptions = PartOptions {}) ->
 /// Plays one note. `velocity` runs from 0 to 1, and `Time.swell` gives a natural one.
 pub fn Part.play(mut p: Part, instrument: Instrument, note: Note, velocity: f64, touch: Touch = Touch {}) {
     let stray = if p.loose > 0.0 { (p.roll() + p.roll() - 1.0) * p.loose } else { 0.0 }
+    let take: u64 = 0
+    for i in 0..p.events.len() {
+        let e = p.events[p.events.len() - 1 - i]
+        if e.midi == note.midi && e.instrument == instrument {
+            take = 1 - e.take
+            break
+        }
+    }
     p.events.push(Event {
         instrument
         at: std.f64.max(0.0, p.time.seconds(note.beat) - touch.early + stray)
@@ -96,6 +106,7 @@ pub fn Part.play(mut p: Part, instrument: Instrument, note: Note, velocity: f64,
         midi: note.midi
         velocity
         touch
+        take
     })
 }
 

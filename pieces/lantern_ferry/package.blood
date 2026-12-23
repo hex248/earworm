@@ -1,0 +1,6 @@
+Package {
+    name: "lantern_ferry"
+    entry: "lantern_ferry.main"
+    caps: [.Fs, .Env, .Stdio, .Scheduler]
+    deps: [Dep { name: "earworm", source: .Path { path: "../../engine" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }]
+}

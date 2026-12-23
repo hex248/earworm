@@ -1,6 +1,9 @@
 /// Works out the true pitch, attack and level of every recording, once, so rendering doesn't have to.
 ///
-///     blood run --release catalogue.main -- SAMPLES TREE.json > engine/catalogue.blood
+///     catalogue list SAMPLES TREE.json | curl --create-dirs --retry 5 --retry-all-errors -Z -fsSL -K -
+///     catalogue measure SAMPLES TREE.json > engine/catalogue.blood
+///
+/// `list` names the recordings below that SAMPLES doesn't have yet, for curl to download.
 ///
 /// TREE.json is GitHub's recursive tree of the VSCO 2 CE repository. Each recording is found in it by the
 /// hash of its contents.
@@ -16,6 +19,15 @@ priv struct Source {
     has: str = ""
     low: f64 = 0.0
     high: f64 = 0.0
+    /// Where the repository keeps them. The first instruments were gathered by hand, so they have none.
+    repo: str = ""
+    /// The last part of the file name, before `.wav`.
+    ends: str = ""
+    take: u64 = 0
+    /// Seconds into the note to listen for its pitch. Short notes are over sooner.
+    listen: f64 = 0.25
+    /// Semitones between numbered keys, for files named by number.
+    spacing: i32 = 2
 }
 
 priv const PITCHED: [Source; 14] = [
@@ -33,6 +45,84 @@ priv const PITCHED: [Source; 14] = [
     Source { instrument: "Clarinet", folder: "clarinet", low: 47.0, high: 92.0 }
     Source { instrument: "Horn", folder: "horn", low: 30.0, high: 80.0 }
     Source { instrument: "Trumpet", folder: "trumpet", low: 50.0, high: 88.0 }
+]
+
+priv const MORE: [Source; 39] = [
+    Source { instrument: "ViolinsShort", folder: "violins_short", has: "v2_rr1", low: 50.0, high: 96.0, repo: "Strings/Violin Section/Spic", listen: 0.04 }
+    Source { instrument: "ViolinsShort", folder: "violins_short", has: "v2_rr2", low: 50.0, high: 96.0, repo: "Strings/Violin Section/Spic", take: 1, listen: 0.04 }
+    Source { instrument: "ViolasShort", folder: "violas_short", has: "v2_rr1", low: 45.0, high: 92.0, repo: "Strings/Viola Section/spic", listen: 0.04 }
+    Source { instrument: "ViolasShort", folder: "violas_short", has: "v2_rr2", low: 45.0, high: 92.0, repo: "Strings/Viola Section/spic", take: 1, listen: 0.04 }
+    Source { instrument: "CellosShort", folder: "cellos_short", has: "v2_RR1", low: 33.0, high: 80.0, repo: "Strings/Cello Section/spic", listen: 0.04 }
+    Source { instrument: "CellosShort", folder: "cellos_short", has: "v2_RR2", low: 33.0, high: 80.0, repo: "Strings/Cello Section/spic", take: 1, listen: 0.04 }
+    Source { instrument: "DoubleBassShort", folder: "double_bass_short", has: "v1_rr1", low: 24.0, high: 64.0, repo: "Strings/Solo Contrabass/Spic", listen: 0.04 }
+    Source { instrument: "DoubleBassShort", folder: "double_bass_short", has: "v1_rr2", low: 24.0, high: 64.0, repo: "Strings/Solo Contrabass/Spic", take: 1, listen: 0.04 }
+    Source { instrument: "ViolinsTremolo", folder: "violins_tremolo", has: "v2", low: 50.0, high: 96.0, repo: "Strings/Violin Section/Trem" }
+    Source { instrument: "ViolasTremolo", folder: "violas_tremolo", has: "v2", low: 45.0, high: 92.0, repo: "Strings/Viola Section/trem" }
+    Source { instrument: "CellosTremolo", folder: "cellos_tremolo", has: "v2", low: 33.0, high: 80.0, repo: "Strings/Cello Section/trem" }
+    Source { instrument: "PizzicatoViolins", folder: "violins_pizzicato", has: "v2_rr1", low: 50.0, high: 96.0, repo: "Strings/Violin Section/Pizz", listen: 0.04 }
+    Source { instrument: "PizzicatoViolins", folder: "violins_pizzicato", has: "v2_rr2", low: 50.0, high: 96.0, repo: "Strings/Violin Section/Pizz", take: 1, listen: 0.04 }
+    Source { instrument: "DoubleBass", folder: "double_bass", has: "v3", low: 24.0, high: 64.0, repo: "Strings/Solo Contrabass/SusVib" }
+    Source { instrument: "Trombone", folder: "trombone", has: "v2", low: 30.0, high: 75.0, repo: "Brass/Tenor Trombone/sus" }
+    Source { instrument: "TromboneShort", folder: "trombone_short", has: "v4_rr1", low: 30.0, high: 75.0, repo: "Brass/Tenor Trombone/stac", listen: 0.04 }
+    Source { instrument: "TromboneShort", folder: "trombone_short", has: "v4_rr2", low: 30.0, high: 75.0, repo: "Brass/Tenor Trombone/stac", take: 1, listen: 0.04 }
+    Source { instrument: "Tuba", folder: "tuba", has: "v2", low: 24.0, high: 65.0, repo: "Brass/Tuba/sus" }
+    Source { instrument: "TubaShort", folder: "tuba_short", has: "v2_rr1", low: 24.0, high: 65.0, repo: "Brass/Tuba/stac", listen: 0.04 }
+    Source { instrument: "TubaShort", folder: "tuba_short", has: "v2_rr2", low: 24.0, high: 65.0, repo: "Brass/Tuba/stac", take: 1, listen: 0.04 }
+    Source { instrument: "HornShort", folder: "horn_short", has: "v2_rr1", low: 30.0, high: 80.0, repo: "Brass/F Horn/stac", listen: 0.04 }
+    Source { instrument: "HornShort", folder: "horn_short", has: "v2_rr2", low: 30.0, high: 80.0, repo: "Brass/F Horn/stac", take: 1, listen: 0.04 }
+    Source { instrument: "TrumpetShort", folder: "trumpet_short", has: "v3_rr1", low: 50.0, high: 90.0, repo: "Brass/Trumpet/stac", listen: 0.04 }
+    Source { instrument: "TrumpetShort", folder: "trumpet_short", has: "v3_rr2", low: 50.0, high: 90.0, repo: "Brass/Trumpet/stac", take: 1, listen: 0.04 }
+    Source { instrument: "MutedTrumpet", folder: "trumpet_muted", has: "v3", low: 50.0, high: 90.0, repo: "Brass/Trumpet/straightM-sus" }
+    Source { instrument: "Bassoon", folder: "bassoon", has: "v2", low: 30.0, high: 78.0, repo: "Woodwinds/Bassoon/sus" }
+    Source { instrument: "BassoonShort", folder: "bassoon_short", has: "v2_rr1", low: 30.0, high: 78.0, repo: "Woodwinds/Bassoon/stac", listen: 0.04 }
+    Source { instrument: "BassoonShort", folder: "bassoon_short", has: "v2_rr2", low: 30.0, high: 78.0, repo: "Woodwinds/Bassoon/stac", take: 1, listen: 0.04 }
+    Source { instrument: "FluteShort", folder: "flute_short", has: "v2_rr1", low: 57.0, high: 98.0, repo: "Woodwinds/Flute/stac", listen: 0.04 }
+    Source { instrument: "FluteShort", folder: "flute_short", has: "v2_rr2", low: 57.0, high: 98.0, repo: "Woodwinds/Flute/stac", take: 1, listen: 0.04 }
+    Source { instrument: "OboeShort", folder: "oboe_short", has: "v2_rr1", low: 55.0, high: 92.0, repo: "Woodwinds/Oboe/Stacc", listen: 0.04 }
+    Source { instrument: "OboeShort", folder: "oboe_short", has: "v2_rr2", low: 55.0, high: 92.0, repo: "Woodwinds/Oboe/Stacc", take: 1, listen: 0.04 }
+    Source { instrument: "ClarinetShort", folder: "clarinet_short", has: "v2_rr1", low: 45.0, high: 92.0, repo: "Woodwinds/Clarinet/stac", listen: 0.04 }
+    Source { instrument: "ClarinetShort", folder: "clarinet_short", has: "v2_rr2", low: 45.0, high: 92.0, repo: "Woodwinds/Clarinet/stac", take: 1, listen: 0.04 }
+    Source { instrument: "Piccolo", folder: "piccolo", has: "", low: 70.0, high: 108.0, repo: "Woodwinds/Piccolo/Sus" }
+    Source { instrument: "PiccoloShort", folder: "piccolo_short", has: "", low: 70.0, high: 108.0, repo: "Woodwinds/Piccolo/Stac", listen: 0.04 }
+    Source { instrument: "Marimba", folder: "marimba", has: "", low: 38.0, high: 100.0, repo: "Percussion/Marimba", listen: 0.04 }
+    Source { instrument: "Xylophone", folder: "xylophone", has: "", low: 60.0, high: 112.0, repo: "Percussion/Xylo", listen: 0.04 }
+    Source { instrument: "Organ", folder: "organ", has: "Man3Open", low: 24.0, high: 100.0, repo: "Keys/Organ/Loud", spacing: 1 }
+]
+
+/// Sounds without a pitch, and the midi note that plays each one.
+priv const HITS: [(Source, f64); 32] = [
+    (Source { instrument: "Anvil", folder: "percussion", ends: "Anvil_Hit1_v3_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "BrakeDrum", folder: "percussion", ends: "BrakeDrum1_Hammer_v3_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "GiantDrum", folder: "percussion", ends: "EthnicLargeMallet_hit_ff_1", repo: "VSCO 1 Percussion/drums/other/ethnic/giant/mallet" }, 60.0)
+    (Source { instrument: "GiantDrum", folder: "percussion", ends: "EthnicLargeMallet_hit_ff_2", repo: "VSCO 1 Percussion/drums/other/ethnic/giant/mallet", take: 1 }, 60.0)
+    (Source { instrument: "BassDrum", folder: "percussion", ends: "BDrumNewhit_v6_rr1_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "BassDrum", folder: "percussion", ends: "BDrumNewhit_v6_rr2_Sum", repo: "Percussion", take: 1 }, 60.0)
+    (Source { instrument: "Toms", folder: "percussion", ends: "tenor_fff_3", repo: "VSCO 1 Percussion/drums/tenor/tenor_lower" }, 60.0)
+    (Source { instrument: "Toms", folder: "percussion", ends: "tenor_fff_4", repo: "VSCO 1 Percussion/drums/tenor/tenor_lower", take: 1 }, 60.0)
+    (Source { instrument: "Toms", folder: "percussion", ends: "tenorH_fff_1", repo: "VSCO 1 Percussion/drums/tenor/tenor_higher" }, 61.0)
+    (Source { instrument: "Toms", folder: "percussion", ends: "tenorH_fff_2", repo: "VSCO 1 Percussion/drums/tenor/tenor_higher", take: 1 }, 61.0)
+    (Source { instrument: "Gong", folder: "percussion", ends: "gong_hit_ff", repo: "VSCO 1 Percussion/varMetal/Gong" }, 60.0)
+    (Source { instrument: "SnareDrum", folder: "percussion", ends: "Snare2-HitSN_v9_rr1_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "SnareDrum", folder: "percussion", ends: "Snare2-HitSN_v9_rr2_Sum", repo: "Percussion", take: 1 }, 60.0)
+    (Source { instrument: "SnareRoll", folder: "percussion", ends: "Snare2-rollSN_v5_rr1_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "Woodblock", folder: "percussion", ends: "wood_click_f", repo: "VSCO 1 Percussion/varWood" }, 60.0)
+    (Source { instrument: "Woodblock", folder: "percussion", ends: "wood_click_f2", repo: "VSCO 1 Percussion/varWood", take: 1 }, 60.0)
+    (Source { instrument: "Claves", folder: "percussion", ends: "Claves1_Hit_v3_rr1_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "Claves", folder: "percussion", ends: "Claves1_Hit_v3_rr2_Sum", repo: "Percussion", take: 1 }, 60.0)
+    (Source { instrument: "Cowbell", folder: "percussion", ends: "Cowbell1_Hit_v3_rr1_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "Cowbell", folder: "percussion", ends: "Cowbell1_Hit_v3_rr2_Sum", repo: "Percussion", take: 1 }, 60.0)
+    (Source { instrument: "Triangle", folder: "percussion", ends: "Triangle3-Hit_v2_rr1_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "Triangle", folder: "percussion", ends: "Triangle3-Hit_v2_rr2_Sum", repo: "Percussion", take: 1 }, 60.0)
+    (Source { instrument: "Tambourine", folder: "percussion", ends: "Tamb1-Hit_v2_rr1_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "Tambourine", folder: "percussion", ends: "Tamb1-Hit_v2_rr2_Sum", repo: "Percussion", take: 1 }, 60.0)
+    (Source { instrument: "Sleighbells", folder: "percussion", ends: "Sleighbells_Hit_v1_rr1_Mid", repo: "Percussion" }, 60.0)
+    (Source { instrument: "Sleighbells", folder: "percussion", ends: "Sleighbells_Hit_v1_rr2_Mid", repo: "Percussion", take: 1 }, 60.0)
+    (Source { instrument: "Slapstick", folder: "percussion", ends: "slapstick1", repo: "VSCO 1 Percussion/varWood" }, 60.0)
+    (Source { instrument: "Vibraslap", folder: "percussion", ends: "vibraslap1", repo: "VSCO 1 Percussion/varWood" }, 60.0)
+    (Source { instrument: "Guiro", folder: "percussion", ends: "Guiro-Fast_v1_Sum", repo: "Percussion" }, 60.0)
+    (Source { instrument: "Ratchet", folder: "percussion", ends: "ratchet1", repo: "VSCO 1 Percussion/varWood" }, 60.0)
+    (Source { instrument: "Flexatone", folder: "percussion", ends: "flexatone1", repo: "VSCO 1 Percussion/varMetal/various" }, 60.0)
+    (Source { instrument: "WindChimes", folder: "percussion", ends: "windchimes_asc1", repo: "VSCO 1 Percussion/varMetal/various" }, 60.0)
 ]
 
 /// Pitch detection isn't trusted here. A drum's strongest partial is often a fifth above the note you hear,
@@ -61,8 +151,12 @@ pub struct Refused { message: str }
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     try {
         let args = std.os.args()
-        if args.len() != 2 { fail Refused { message: "usage: catalogue SAMPLES TREE.json" } }
-        provide { std.tasks.PoolTasks } { std.sys.Stdio.write_out(build(args[0], args[1])?)? }
+        if args.len() != 3 || (args[0] != "list" && args[0] != "measure") { fail Refused { message: "usage: catalogue list|measure SAMPLES TREE.json" } }
+        if args[0] == "list" {
+            std.sys.Stdio.write_out(list(args[1], args[2])?)?
+        } else {
+            provide { std.tasks.PoolTasks } { std.sys.Stdio.write_out(build(args[1], args[2])?)? }
+        }
         0
     } catch {
         Refused { message } => { std.sys.Stdio.eprintln(message); 1 }
@@ -73,6 +167,30 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     }
 }
 
+/// Whether a source wants a file, given its name.
+priv fn Source.wants(s: Source, name: str) -> bool {
+    name.ends_with(".wav") && name.contains(s.has) && (s.ends.is_empty() || name == "${s.ends}.wav")
+}
+
+/// The files still to download, as settings for curl.
+priv fn list(samples: str, tree: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let known = std.json.decode<Tree>(std.sys.Fs.read_text(tree)?)?.tree
+    let sources = [s.clone() for s in MORE]
+    for (s, _) in HITS { sources.push(s.clone()) }
+    let text = ""
+    for s in sources {
+        for e in known {
+            if (std.path.parent(e.path) ?? "") != s.repo { continue }
+            let name = std.path.file_name(e.path) ?? ""
+            let file = "$samples/${s.folder}/${name.replace("#", "s")}"
+            if !s.wants(name) || std.sys.Fs.exists(file)? { continue }
+            let r = earworm.Recording { instrument: .Piano, file: "", midi: 0.0, start: 0, gain: 1.0, path: e.path.clone(), hash: "" }
+            text.push("url = \"${r.url()}\"\noutput = \"$file\"\n")
+        }
+    }
+    text
+}
+
 priv fn build(samples: str, tree: str) -> str
     needs { std.sys.Fs, std.tasks.Tasks }
     fails { Refused, std.sys.IoError, std.Malformed, std.json.Bad, audio.Error }
@@ -80,27 +198,36 @@ priv fn build(samples: str, tree: str) -> str
     let known: Map<str, str> = Map.new()
     for e in std.json.decode<Tree>(std.sys.Fs.read_text(tree)?)?.tree { known.insert(e.sha.clone(), e.path.clone()) }
     let rows: Vec<str> = []
-    for s in PITCHED {
-        let heard = listen(samples, s)?
-        let shift = vote(heard)
-        let tuned = [tune(h, shift) for h in heard]
-        let order = [i for i in 0..heard.len()]
-        order.sort_by { a, b => if tuned[a] < tuned[b] { .Less } else if tuned[a] > tuned[b] { .Greater } else { a.cmp(b) } }
-        for i in order { rows.push(row(s.instrument, heard[i], tuned[i], known)?) }
-    }
+    for s in PITCHED { pitched(samples, s, known, mut rows)? }
     fixed(samples, Source { instrument: "Timpani", folder: "timpani" }, DRUMS, known, mut rows)?
     fixed(samples, Source { instrument: "TimpaniRoll", folder: "rolls" }, DRUMS, known, mut rows)?
     fixed(samples, Source { instrument: "Crash", folder: "cymbals", has: "crash" }, ONE, known, mut rows)?
     fixed(samples, Source { instrument: "Cymbal", folder: "cymbals", has: "ff" }, ONE, known, mut rows)?
     fixed(samples, Source { instrument: "CymbalSwell", folder: "cymbals", has: "cresc" }, ONE, known, mut rows)?
     fixed(samples, Source { instrument: "Shaker", folder: "shaker" }, SHAKES, known, mut rows)?
+    for s in MORE { pitched(samples, s, known, mut rows)? }
+    for (s, midi) in HITS { fixed(samples, s, [midi], known, mut rows)? }
     let body = std.text.join(rows, "\n")
     "// Generated by tools/catalogue. Don't edit it by hand.\nnamespace earworm\n\npub const RECORDINGS: [Recording; ${rows.len()}] = [\n$body\n]\n"
 }
 
-priv fn row(instrument: str, h: Heard, midi: f64, known: Map<str, str>) -> str fails { Refused } {
+priv fn row(s: Source, h: Heard, midi: f64, known: Map<str, str>) -> str fails { Refused } {
     let .Some(path) = known.lookup(h.hash) else { fail Refused { message: "${h.file} isn't in the VSCO repository" } }
-    "    Recording { instrument: .$instrument, file: \"${h.file}\", midi: $midi, start: ${h.start}, gain: ${h.gain}, path: \"$path\", hash: \"${h.hash}\" }"
+    let take = if s.take > 0 { "take: ${s.take}, " } else { "" }
+    "    Recording { instrument: .${s.instrument}, file: \"${h.file}\", midi: $midi, start: ${h.start}, gain: ${h.gain}, ${take}path: \"$path\", hash: \"${h.hash}\" }"
+}
+
+/// Recordings whose pitches are detected, lowest first.
+priv fn pitched(samples: str, s: Source, known: Map<str, str>, mut rows: Vec<str>)
+    needs { std.sys.Fs, std.tasks.Tasks }
+    fails { Refused, std.sys.IoError, audio.Error }
+{
+    let heard = listen(samples, s)?
+    let shift = vote(heard)
+    let tuned = [tune(h, shift) for h in heard]
+    let order = [i for i in 0..heard.len()]
+    order.sort_by { a, b => if tuned[a] < tuned[b] { .Less } else if tuned[a] > tuned[b] { .Greater } else { a.cmp(b) } }
+    for i in order { rows.push(row(s, heard[i], tuned[i], known)?) }
 }
 
 /// Recordings whose pitches are given instead of detected.
@@ -112,11 +239,11 @@ priv fn fixed(samples: str, s: Source, pitches: [f64], known: Map<str, str>, mut
     if heard.len() != pitches.len() {
         fail Refused { message: "${s.folder} has ${heard.len()} files, not ${pitches.len()}" }
     }
-    for i in 0..heard.len() { rows.push(row(s.instrument, heard[i], pitches[i], known)?) }
+    for i in 0..heard.len() { rows.push(row(s, heard[i], pitches[i], known)?) }
 }
 
 priv fn listen(samples: str, s: Source) -> Vec<Heard> needs { std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError, audio.Error } {
-    let names = [e.name.clone() for e in std.sys.Fs.list("$samples/${s.folder}")? if e.name.ends_with(".wav") && e.name.contains(s.has)]
+    let names = [e.name.clone() for e in std.sys.Fs.list("$samples/${s.folder}")? if s.wants(e.name)]
     names.sort()
     let files: Vec<Vec<u8>> = []
     for n in names { files.push(std.sys.Fs.read("$samples/${s.folder}/$n")?) }
@@ -128,8 +255,8 @@ priv fn listen(samples: str, s: Source) -> Vec<Heard> needs { std.sys.Fs, std.ta
 
 priv fn hear(file: str, bytes: [u8], buf: audio.Buffer, s: Source) -> Heard {
     let (start, gain) = attack(buf)
-    let pitch = if s.high > 0.0 { detect(buf, start, s.low, s.high) } else { 0.0 }
-    Heard { file: file.clone(), hash: earworm.git_hash(bytes), start, gain, named: named_pitch(file), pitch }
+    let pitch = if s.high > 0.0 { detect(buf, start, s) } else { 0.0 }
+    Heard { file: file.clone(), hash: earworm.git_hash(bytes), start, gain, named: named_pitch(file, s.spacing), pitch }
 }
 
 /// Where the attack starts, and the gain that levels the 0.8 s after it.
@@ -150,11 +277,11 @@ priv fn attack(buf: audio.Buffer) -> (u64, f64) {
 }
 
 /// YIN pitch detection on the steady part of a note.
-priv fn detect(buf: audio.Buffer, start: u64, low: f64, high: f64) -> f64 {
+priv fn detect(buf: audio.Buffer, start: u64, s: Source) -> f64 {
     let size: u64 = 4096
-    let shortest = (RATE / hz(high)).to_u64()
-    let longest = std.f64.ceil(RATE / hz(low)).to_u64()
-    let from = start + (RATE * 0.25).to_u64()
+    let shortest = (RATE / hz(s.high)).to_u64()
+    let longest = std.f64.ceil(RATE / hz(s.low)).to_u64()
+    let from = start + (RATE * s.listen).to_u64()
     let mono: Vec<f64> = []
     for i in from..(from + size + longest + 2) {
         mono.push(if i < buf.frames() { (buf.samples[i * 2] + buf.samples[i * 2 + 1]).to_f64() } else { 0.0 })
@@ -203,13 +330,18 @@ priv fn vote(heard: Vec<Heard>) -> i32 {
     best
 }
 
+/// A recording whose name has the wrong octave, and the pitch it really plays.
+priv const MISNAMED: str = "cellos_tremolo/trem_B2_v2_1.wav"
+priv const MISNAMED_MIDI: f64 = 47.0
+
 priv fn tune(h: Heard, shift: i32) -> f64 {
+    if h.file == MISNAMED { return MISNAMED_MIDI }
     let nominal = (h.named + shift).to_f64()
     if (h.pitch - nominal).abs() < 0.6 { h.pitch } else { nominal }
 }
 
-/// Reads `_As3_` or a piano's `_012.wav`, which counts whole tones up from the lowest key.
-priv fn named_pitch(file: str) -> i32 {
+/// Reads `_As3_` or a piano's `_012.wav`, which counts up from the lowest key in steps of `spacing`.
+priv fn named_pitch(file: str, spacing: i32) -> i32 {
     let parts = file.replace(".wav", "").split("_")
     for i in 1..parts.len() {
         let p = parts[i]
@@ -226,5 +358,5 @@ priv fn named_pitch(file: str) -> i32 {
         }
     }
     let key = std.num.parse_i64(parts[parts.len() - 1]) ?? 0
-    21 + key.to_i32() * 2
+    21 + key.to_i32() * spacing
 }

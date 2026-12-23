@@ -18,12 +18,13 @@ Run everything from the earworm folder.
 2. Plan on paper first: tempo, metre, key, sections, chords, one strong tune, then which instruments and layers.
 3. `earworm new boss_fight` writes a small working piece to `pieces/boss_fight/main.blood`. Replace its music with yours.
 4. `earworm info boss_fight` checks the notation and every instrument's range, and measures the tunes. It's quick and needs no samples. Fix the notes before you render.
-5. `earworm render boss_fight` writes `out/boss_fight.wav` and one WAV per layer, with the loudness of each layer every four bars.
-6. `earworm analysis out/boss_fight*.wav` measures balance, clicks and the loop join.
-7. Ask the user to listen. Change what they ask for and repeat.
-8. `earworm export boss_fight -o ../game/public/music` writes loop-safe MP3s and a manifest.
+5. `earworm samples boss_fight` downloads the recordings it plays, if you don't have them.
+6. `earworm render boss_fight` writes `out/boss_fight.wav` and one WAV per layer, with the loudness of each layer every four bars.
+7. `earworm analysis out/boss_fight*.wav` measures balance, clicks and the loop join.
+8. Ask the user to listen. Change what they ask for and repeat.
+9. `earworm export boss_fight -o ../game/public/music` writes loop-safe MP3s and a manifest.
 
-`info`, `render` and `analysis` take `--json`. Two complete pieces to read before writing your own: `pieces/quarry/main.blood` is warm and wistful, and `pieces/anvil_widow/main.blood` is heavy boss music.
+`info`, `render` and `analysis` take `--json`. Read the complete piece nearest to yours before writing: `quarry` is warm and wistful, `lantern_ferry` calm, `anvil_widow` heavy boss music, and `two_burglars_one_ladder` quick and silly. Each is in `pieces/NAME/main.blood`.
 
 ## A piece
 
@@ -90,7 +91,7 @@ A function that calls `harmony`, `melody`, `riff`, `rhythm` or `key` needs `fail
 - Chord types: none (major), `m dim aug 6 m6 7 maj7 m7 mmaj7 m7b5 dim7 9 maj9 m9 7b9 add9 madd9 sus2 sus4 7sus4`. A slash sets the bass: `Eb/D`.
 - Keys: a note, then `major`, `minor`, `harmonic minor`, `dorian`, `phrygian`, `phrygian dominant`, `lydian`, `mixolydian`, `locrian` or `diminished`.
 
-`harmony` gives each chord a `bass` (midi 40 to 51) and four `voices`, low to high, that move as little as possible between chords. The voices stay in midi 52 to 72, or `earworm.Range { low, high }` as a third argument. `c.note(midi)` holds a note for the whole chord, and `earworm.chord_at(chords, beat)` finds the chord under a beat, for patterns that run across several.
+`harmony` gives each chord a `bass` (midi 40 to 51) and four `voices`, low to high, that move as little as possible between chords. `maj7` chords can put two voices a semitone apart, which is tense when held: `add9` is smoother. The voices stay in midi 52 to 72, or `earworm.Range { low, high }` as a third argument. `c.note(midi)` holds a note for the whole chord, and `earworm.chord_at(chords, beat)` finds the chord under a beat, for patterns that run across several.
 
 `between(notes, TIME, from, to)` keeps only the notes in those bars. Use it to hand a tune from one instrument to another.
 
@@ -109,7 +110,7 @@ A function that calls `harmony`, `melody`, `riff`, `rhythm` or `key` needs `fail
 
 Three ways to write notes:
 
-- `part.sing(instrument, notes, ...)` plays a tune, swelling through each phrase and joining notes. Options: `gain`, `pan` (-1 left to 1 right), `up` (semitones), `attack`, `release`, `joined`.
+- `part.sing(instrument, notes, ...)` plays a tune, swelling through each phrase and joining notes. Options: `gain`, `pan` (-1 left to 1 right), `up` (semitones), `attack`, `release` at the end of a phrase, and `joined`, the release in seconds between notes that touch (0.09). For quick, bouncing tunes, `play` each note at about 60% of its length instead.
 - `part.drum(instrument, midi, hits, ...)` plays a rhythm at one pitch.
 - `part.play(instrument, note, velocity, ...)` plays one note, for anything else. Velocity is 0 to 1, and `TIME.swell(note.beat)` gives a natural one.
 
@@ -119,10 +120,10 @@ Three ways to write notes:
 for c in chords {
     // held low strings
     part.play(.Cellos, c.note(c.bass), 0.8, attack: 0.28, release: 0.45, early: 0.06)
-    // quavers on the bass note
+    // short quavers on the bass note
     for i in 0..(c.beats * 2.0).to_u64() {
         let note = earworm.Note { beat: c.beat + i.to_f64() / 2.0, beats: 0.4, midi: c.bass }
-        part.play(.Cellos, note, 0.7, gain: 0.8, attack: 0.008, release: 0.08, skip: 0.5)
+        part.play(.CellosShort, note, 0.7, release: 0.1)
     }
 }
 ```
@@ -134,57 +135,85 @@ Blood won't mix number types: `midi` is `i32`, `beat` and `beats` are `f64`, and
 - Build a list: `let out: Vec<earworm.Note> = []`, then `out.push(note)`.
 - Place in the bar: `std.f64.rem_euclid(n.beat, TIME.meter)`. First beat of bar 5: `TIME.bar(5)`.
 - Loop over chosen bars: `for bar in [1u64, 9, 17] { ... }`.
+- `rhythm` gives hits with `beat`, `beats` and `velocity`, so a pattern can place chords too.
+- Share code with a named `priv fn`. A closure stored in a variable is refused.
 - A list of pairs needs its type and length: `let hits: [(u64, i32); 2] = [(1, 29), (9, 30)]`, then `for (bar, midi) in hits { ... }`.
 
 ## Instruments
 
 Midi ranges that sound natural. Recorded instruments can go up to an octave past their nearest recording, but sound less like themselves. Synths can't leave their range.
 
-| Recorded | Range | Good for |
+**Strings**
+
+| Name | Range | Good for |
+|---|---|---|
+| `Violins`, `Violas`, `Cellos` | 55 to 86, 48 to 86, 36 to 77 | Held chords and singing lines |
+| `DoubleBass` | 28 to 59 | One bowed bass, under the cellos |
+| `ViolinsShort`, `ViolasShort`, `CellosShort`, `DoubleBassShort` | as above | Biting short strokes: driving riffs, fast repeated notes |
+| `ViolinsTremolo`, `ViolasTremolo`, `CellosTremolo` | as above | Trembling held notes: dread, suspense, shimmer |
+| `PizzicatoViolins`, `Pizzicato` (cellos), `Bass` | 55 to 86, 36 to 77, 28 to 58 | Plucked: light, sneaky or funny |
+| `Harp` | 28 to 100 | Rolling chords, runs into a section |
+
+**Winds and brass**
+
+| Name | Range | Good for |
+|---|---|---|
+| `Piccolo` | 79 to 105 | Whistling, tiny, bright |
+| `Flute`, `Oboe`, `Clarinet` | 60 to 95, 58 to 88, 50 to 90 | Light, plaintive and rounded tunes |
+| `Bassoon` | 34 to 75 | Grumpy or clownish low tunes |
+| `Horn` | 34 to 76 | Noble or threatening tunes, low chords |
+| `Trumpet`, `MutedTrumpet` | 53 to 83, 58 to 81 | Climaxes. Muted is nasal and comic. |
+| `Trombone`, `Tuba` | 34 to 65, 34 to 58 | Weight and menace. Alone, the tuba is a waddle. |
+| `PiccoloShort`, `FluteShort`, `OboeShort`, `ClarinetShort`, `BassoonShort`, `HornShort`, `TrumpetShort`, `TromboneShort`, `TubaShort` | close to the above | Bouncing accompaniments, stabs, chatter. `FluteShort` starts at 69. |
+
+**Keys and mallets**
+
+| Name | Range | Good for |
 |---|---|---|
 | `Piano`, `LoudPiano` | 21 to 108 | Anything. Low octaves on `LoudPiano` are menacing. |
-| `Harp` | 28 to 100 | Rolling chords, runs into a section |
+| `Organ` | 24 to 84 | Ritual, villains, grandeur. It sounds an octave fuller than written, so keep chords open. |
+| `Marimba`, `Xylophone` | 41 to 96, 67 to 108 | Warm and woody, or bony and funny |
 | `Glockenspiel` | 79 to 108 | Bells on long notes |
-| `Violins` | 55 to 86 | High lines, held chords |
-| `Violas` | 48 to 84 | Inner voices |
-| `Cellos` | 36 to 76 | Bass, warm tunes, driving low quavers |
-| `Pizzicato` | 36 to 76 | Plucked pulse |
-| `Bass` | 28 to 58 | Plucked double bass |
-| `Flute` | 60 to 95 | Light tunes |
-| `Oboe` | 58 to 88 | Plaintive tunes |
-| `Clarinet` | 50 to 90 | Answers and second lines |
-| `Horn` | 34 to 76 | Noble or threatening tunes, low chords |
-| `Trumpet` | 53 to 83 | Climaxes |
-| `Timpani`, `TimpaniRoll` | 36 to 57 | Weight on the root and fifth, rolls into a section |
-| `Crash`, `Cymbal`, `CymbalSwell` | 60 only | Section starts, soft strokes, swells into a section |
-| `Shaker` | 60 to 67, eight shakes | Movement |
 
-| Synthesised | Range | Sound |
+**Drums and percussion**, all at midi 60 unless it says otherwise
+
+- Weight: `GiantDrum`, `BassDrum`, `Toms` (60 low, 61 high), `Gong`, `Timpani` and `TimpaniRoll` (36 to 57)
+- Kit: `SnareDrum`, `SnareRoll`, `Crash`, `Cymbal`, `CymbalSwell`
+- Metal: `Anvil`, `BrakeDrum`, `Triangle`, `Cowbell`, `Sleighbells`, `Tambourine`
+- Wood and rattles: `Woodblock`, `Claves`, `Guiro`, `Ratchet`, `Shaker` (60 to 67 are eight shakes)
+- Comedy: `Slapstick`, `Vibraslap`, `Flexatone`. `WindChimes` sweep upwards.
+
+**Synthesised**
+
+| Name | Range | Sound |
 |---|---|---|
-| `Chip { duty: 0.25, decay: 2.2 }` | any | Handheld console |
-| `Kick` | 22 to 43, about 31 | Tight, hard kick |
-| `Boom { decay: 1.6 }` | 22 to 43 | Huge ringing drum |
-| `Snare` | 48 to 60, about 54 | Cracking snare |
-| `Hat {}`, `Hat { open: true }` | 60 only | Metal hats |
+| `Guitar { mute: 0.0, power: true }` | 28 to 76 | Two distorted guitars, left and right. `power` adds the fifth and octave. `mute: 0.8` is a palm-muted chug, with `release: 0.05`. |
+| `Choir { vowel: .Ah }` | 36 to 84 | A wordless choir: `.Ah` open, `.Oh` dark, `.Oo` soft. Use `attack: 0.3` and `release: 0.6`. |
 | `Growl { cutoff: 420.0, grit: 0.6 }` | 21 to 72 | Snarling saw bass over a solid sub |
 | `Braam { swell: 0.5, rub: 0.0 }` | 22 to 72 | Giant film-trailer brass. `rub: 1.0` grinds. |
+| `Kick`, `Boom { decay: 1.6 }` | 22 to 43, about 31 | Tight, hard kick, and a huge ringing drum |
+| `Snare` | 48 to 60, about 54 | Cracking snare, tighter than `SnareDrum` |
+| `Hat {}`, `Hat { open: true }` | 60 only | Metal hats |
+| `Chip { duty: 0.25, decay: 2.2 }` | any | Handheld console |
 
-All recordings have one dynamic, so velocity changes level and not tone. Chip leads are loud for their size, so give them a low `gain` or `lufs`. Hats are 13 dB or more quieter than a crash, so in a part with cymbals give them `gain: 4.0`.
+All recordings have one dynamic, so velocity changes level and not tone. Short notes and drums have two takes that alternate, so repeated notes sound played. Chip leads are loud for their size, so give them a low `gain` or `lufs`. Hats are 13 dB or more quieter than a crash, so in a part with cymbals give them `gain: 4.0`.
 
-**Slow instruments.** Bowed strings and winds are recorded as held notes that take time to speak. Left alone, short ones nearly vanish and tunes lag behind the beat.
+**Slow instruments.** Held notes take time to speak, so tunes on them lag behind the beat unless they start early:
 
-| | Heard after | Full after | For a tune | For short notes |
-|---|---|---|---|---|
-| `Violins`, `Violas` | 0.2 s | 0.65 s | `early: 0.12` | `skip: 0.6` |
-| `Cellos` | 0.1 s | 0.5 s | `early: 0.08` | `skip: 0.5` |
-| `Clarinet` | 0.12 s | 0.16 s | `early: 0.1` | `skip: 0.12` |
-| `Horn` | 0.06 s | 0.11 s | `early: 0.06` | `skip: 0.08` |
-| `Flute`, `Oboe`, `Trumpet` | 0.04 s | 0.1 s | not needed | `skip: 0.05` |
+| | Heard after | Full after | For a tune |
+|---|---|---|---|
+| `Violins`, `Violas` | 0.2 s | 0.65 s | `early: 0.12` |
+| `Cellos`, `Clarinet` | 0.1 s | 0.5 s, 0.16 s | `early: 0.08` |
+| the tremolos | 0.08 s | 0.17 s | `early: 0.08` |
+| `Horn` | 0.06 s | 0.11 s | `early: 0.06` |
+| `ViolinsShort` | 0.06 s | 0.11 s | `early: 0.04` |
+| everything else | 0.04 s or less | | not needed |
 
-- `skip` starts that far into the recording, where it's already sounding. With `attack: 0.008` and `release: 0.08` it gives short, biting strokes: driving cellos, stabbing horns, string semiquavers. The values are typical: a few recordings are slower, so check the first strokes if a note seems to lag.
-- Short strokes need a gap. Keep a note plus its release shorter than the time to the next one, or they blur: for semiquavers at 100 bpm, `beats: 0.12` and `release: 0.05`.
-- Short strokes come out much quieter than sung lines. In a part with both, give them a `gain` of about 2.
+- Notes shorter than about half a second vanish on held strings. Use the `Short` instruments, or `Horn`, `Trumpet` and `Trombone` for anything longer.
 - `early` moves the whole note, including its end. Lengthen a short note by the same amount.
+- These times vary from note to note, even on one instrument. If a tune still limps, add a small `skip` to `sing`, which starts inside the recording: `0.08` for clarinet and horn, `0.15` for flute, `0.2` for cellos.
+- `skip: 0.5` starts where any recording is at full strength. It suits a held sound that has to begin at once.
+- Short notes need a gap. Keep a note plus its release shorter than the time to the next one, or they blur: for semiquavers at 100 bpm, `beats: 0.12` and `release: 0.05`.
 - `CymbalSwell` peaks 3.6 s after it starts. Start it at `TIME.bar(9) - TIME.beats(3.6)`, lasting `TIME.beats(3.6)`, to peak on bar 9.
 
 ## Composing
@@ -223,8 +252,16 @@ All recordings have one dynamic, so velocity changes level and not tone. Chip le
 
 - A riff in the bass, kick and low strings that lock together, with gaps. Silence between hits is what makes them hit.
 - Low brass and cellos in octaves, and big drums on few beats.
+- Muted guitar locked to the kick, with open power chords saved for the big moments.
 - Accents off the beat, and a pattern that crosses the bar line, make a pulse feel dangerous.
 - One or two real climaxes. The rest is threat.
+
+**Quick and silly** comes from timing and contrast, not from funny noises alone:
+
+- Put a big, clumsy instrument against a tiny, nimble one: tuba or bassoon under piccolo or xylophone.
+- Bounce the accompaniment: a short low note on the beat and short high ones between, in major or mixolydian.
+- Set up a pattern, then break it: a bar's silence, a wrong note a semitone out, a phrase that trips over itself.
+- One comic sound at the end of a phrase is a punchline. Using it every bar kills the joke.
 
 **Layers**
 

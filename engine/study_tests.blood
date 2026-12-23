@@ -34,8 +34,9 @@ test "an unknown key lists the ones that work" {
 }
 
 test "every synthesised instrument sounds, and refuses notes out of its range" {
-    let all: [(Instrument, i32); 7] = [
-        (.Kick, 31), (.Boom {}, 31), (.Snare, 54), (.Hat {}, 60), (.Hat { open: true }, 60), (.Growl {}, 33), (.Braam {}, 33)
+    let all: [(Instrument, i32); 9] = [
+        (.Kick, 31), (.Boom {}, 31), (.Snare, 54), (.Hat {}, 60), (.Hat { open: true }, 60), (.Growl {}, 33), (.Braam {}, 33),
+        (.Guitar {}, 40), (.Choir {}, 57)
     ]
     provide { std.tasks.PoolTasks } {
         for (instrument, midi) in all {

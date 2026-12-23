@@ -4,5 +4,7 @@
 
 - [Guide](skills/earworm/SKILL.md): the whole workflow, notation, instruments and composing advice. Read this first.
 - [Quarry](pieces/quarry/main.blood): a complete piece to learn from, warm and wistful.
-- [Anvil Widow](pieces/anvil_widow/main.blood): another, heavy boss music.
+- [Anvil Widow](pieces/anvil_widow/main.blood): heavy boss music.
+- [Lantern Ferry](pieces/lantern_ferry/main.blood): a calm menu theme.
+- [Two Burglars, One Ladder](pieces/two_burglars_one_ladder/main.blood): quick and silly.
 - [Readme](README.md): installing.

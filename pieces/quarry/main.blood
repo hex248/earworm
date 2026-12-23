@@ -42,7 +42,7 @@ priv const RETURN: u64 = 25
 priv const END: u64 = 33
 
 pub fn piece() -> earworm.Piece fails { earworm.BadScore } {
-    let chords = earworm.harmony(HARMONY, TIME, earworm.Range {})?
+    let chords = earworm.harmony(HARMONY, TIME)?
     let melody = earworm.melody(MELODY, TIME)?
     let counter = earworm.melody(COUNTER, TIME)?
 

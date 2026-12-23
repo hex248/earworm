@@ -1,0 +1,313 @@
+/// Two Burglars, One Ladder. A heist going wrong, 44 bars of 4/4 in B flat major.
+///
+/// The nimble burglar (xylophone and clarinet) has a tune with a hiccup on beat 3. The clumsy one (tuba
+/// and bassoon) lives in that gap, and can't be trusted with it.
+///
+///  1-8   CASE    the plan. The tuba climbs back to B flat in bar 4 and overshoots, then honks late in bar 8
+///  9-16  BOAST   the bassoon has a go at the tune, sticks on a wrong note, and is shown the right one
+/// 17-24  TIPTOE  G minor, on tiptoe, one step out of time. A pipe is trodden on, and everybody freezes
+/// 25-32  CHASE   the bassoon chases the tune: a bar behind, then half, then a beat, then they turn round
+///                and run into each other
+/// 33-36  OOPS    the grand return, in B major. One by one they notice
+/// 37-44  AWAY    the tune in the right key. The tuba lands bar 40 at last, then slips again into bar 1
+namespace two_burglars_one_ladder
+
+priv const TIME: earworm.Time = earworm.Time { bpm: 176.0, bars: 44 }
+
+priv const CASE: u64 = 1
+priv const BOAST: u64 = 9
+priv const TIPTOE: u64 = 17
+priv const CHASE: u64 = 25
+priv const OOPS: u64 = 33
+priv const AWAY: u64 = 37
+priv const END: u64 = 45
+
+priv const HARMONY: str = """
+    Bb | F7/C | Bb | F7 | Bb | Eb | C7 F7 | Bb |
+    Bb | F7/C | Bb | F7 | Bb | Bb | C7 F7 | Bb |
+    Gm | D7/F# | Gm/F | Em7b5 | Em7b5 | Cm6 | Eb7 | A7 |
+    D7 | D7 | G7 | G7 | C7 | C7 | F7 | F7 |
+    B | F#7/C# | F#7 | F7 |
+    Bb | F7/C | Bb | F7 | Bb7/D | Eb Edim7 | Bb/F F7 | Bb F7
+    """
+
+/// The nimble burglar. When the bassoon has the tune, only the single notes that fill its gaps.
+priv const NIMBLE: str = """
+    F5:.5 E5:.5 F5:.5 D5:.5 -:.5 Bb4:.5 C5:.5 D5:.5 | Eb5:.5 D5:.5 Eb5:.5 C5:.5 -:.5 A4:.5 Bb4:.5 C5:.5 |
+    D5:.5 C#5:.5 D5:.5 F5:.5 -:.5 G5:.5 Bb5:.5 G5:.5 | F5:1 -:3 |
+    F5:.5 E5:.5 F5:.5 D5:.5 -:.5 Bb4:.5 C5:.5 D5:.5 | Eb5:.5 D5:.5 Eb5:.5 G5:.5 -:.5 Eb5:.5 G5:.5 Bb5:.5 |
+    Bb5:.5 A5:.5 G5:.5 E5:.5 -:.5 C5:.5 A4:.5 C5:.5 | Bb4:1 -:1 Bb5:.5 -:1.5 |
+
+    -:2 F5:.5 -:1.5 | -:2 Eb5:.5 -:1.5 | -:2 Bb5:.5 -:1.5 | -:1 F5:.5 G5:.5 A5:.5 Bb5:.25 C6:.25 Bb5:.5 -:.5 |
+    -:2 F5:.5 -:1.5 | -:3 D5:.5 -:.5 | -:2 F5:.5 -:1.5 | -:2 Bb5:.5 -:1.5 |
+
+    D5:1 C#5:1 D5:1 Bb4:1 | -:1 F#4:1 G4:1 A4:1 | Bb4:1 A4:1 Bb4:1 D5:1 | -:1 E5:1 -:2 | -:4 |
+    Eb5:1 D5:1 Eb5:1 C5:1 | -:1 Bb4:1 Db5:1 Eb5:1 | E5:1 F5:.5 F#5:.5 G5:.5 G#5:.5 A5:.25 A5:.25 A5:.25 A5:.25 |
+
+    A5:.5 G#5:.5 A5:.5 F#5:.5 -:.5 D5:.5 E5:.5 F#5:.5 | A5:1 -:3 | G5:.5 F#5:.5 G5:.5 B5:.5 -:2 | B5:.5 A#5:.5 B5:.5 G5:.5 -:2 |
+    G5:.5 E5:.5 -:1 Bb5:.5 G5:.5 -:1 | E5:.5 -:.5 G5:.5 -:.5 Bb5:.5 -:.5 C6:.5 -:.5 |
+    C6:.5 B5:.5 Bb5:.5 A5:.5 Ab5:.5 G5:.5 Gb5:.5 F5:.5 | E5:.5 -:3.5 |
+
+    F#5:.5 E#5:.5 F#5:.5 D#5:.5 -:.5 B4:.5 C#5:.5 D#5:.5 | E5:.5 D#5:.5 E5:.5 C#5:.5 -:2 | -:4 |
+    -:2 C5:.25 D5:.25 Eb5:.25 F5:.25 G5:.25 A5:.25 Bb5:.25 C6:.25 |
+
+    F5:.5 E5:.5 F5:.5 D5:.5 -:.5 Bb4:.5 C5:.5 D5:.5 | Eb5:.5 D5:.5 Eb5:.5 C5:.5 -:.5 A4:.5 Bb4:.5 C5:.5 |
+    D5:.5 C#5:.5 D5:.5 F5:.5 -:.5 G5:.5 Bb5:.5 G5:.5 | F5:1 -:3 |
+    F5:.5 E5:.5 F5:.5 D5:.5 -:.5 Bb4:.5 D5:.5 F5:.5 | G5:.5 F#5:.5 G5:.5 Eb5:.5 -:.5 G5:.5 Bb5:.5 C#6:.5 |
+    D6:.5 C6:.5 Bb5:.5 F5:.5 -:.5 Eb5:.5 C5:.5 A4:.5 | Bb4:1 -:1 Bb5:.5 -:1.5
+    """
+
+/// The clumsy burglar. Natural Bs over B flat chords, and D flats, are mistakes.
+priv const CLUMSY: str = """
+    Bb2:.8 -:1.2 F2:.8 -:1.2 | C3:.8 -:1.2 F2:.8 -:1.2 | Bb2:.8 -:1.2 F2:.8 -:1.2 | F2:.8 -:.2 F2:.5 G2:.5 A2:.5 Bb2:.5 B2:1 |
+    Bb2:.8 -:1.2 F2:.8 -:1.2 | Eb3:.8 -:1.2 Bb2:.8 -:1.2 | C3:.8 -:1.2 F2:.8 -:1.2 | Bb2:.8 -:1.7 Bb1:1 -:.5 |
+
+    F3:.5 E3:.5 F3:.5 D3:.5 -:.5 Bb2:.5 C3:.5 D3:.5 | Eb3:.5 D3:.5 Eb3:.5 C3:.5 -:.5 A2:.5 Bb2:.5 C3:.5 |
+    D3:.5 C#3:.5 D3:.5 F3:.5 -:.5 G3:.5 Bb3:.5 G3:.5 | F3:.8 -:3.2 |
+    F3:.5 E3:.5 F3:.5 D3:.5 -:.5 Bb2:.5 C3:.5 Db3:.5 | -:1 C3:.5 Db3:1 -:1 D3:.5 |
+    Bb3:.5 A3:.5 G3:.5 E3:.5 -:.5 C3:.5 A2:.5 C3:.5 | Bb2:.8 -:1.2 Bb1:.5 -:1.5 |
+
+    -:.5 D3:.5 -:.5 C#3:.5 -:.5 D3:.5 -:.5 Bb2:.5 | -:.5 Bb2:.5 -:.5 F#2:.5 -:.5 G2:.5 -:.5 A2:.5 |
+    -:.5 Bb2:.5 -:.5 A2:.5 -:.5 Bb2:.5 -:.5 D3:.5 | -:.5 D3:.5 -:.5 E3:.5 -:.5 Ab2:1.25 -:.25 | -:4 |
+    -:.5 Eb3:.5 -:.5 D3:.5 -:.5 Eb3:.5 -:.5 C3:.5 | -:1.5 Bb2:.5 -:.5 Db3:.5 -:.5 Eb3:.5 | -:.5 E3:.5 F3:.5 F#3:.5 G3:.5 G#3:.5 A3:.8 -:.2 |
+
+    -:4 | A3:.5 G#3:.5 A3:.5 F#3:.5 -:.5 D3:.5 E3:.5 F#3:.5 | -:2 G3:.5 F#3:.5 G3:.5 B3:.5 | -:2 B3:.5 A#3:.5 B3:.5 G3:.5 |
+    -:1 G3:.5 E3:.5 -:1 Bb3:.5 G3:.5 | -:.5 E3:.5 -:.5 G3:.5 -:.5 Bb3:.5 -:.5 C4:.5 |
+    F3:.5 F#3:.5 G3:.5 G#3:.5 A3:.5 Bb3:.5 B3:.5 C4:.5 | F3:.5 -:2.5 F#3:.8 -:.2 |
+
+    B2:.8 -:1.2 F#2:.8 -:1.2 | C#3:.8 -:3.2 | -:1.5 B2:.5 Bb2:1.5 -:.5 | F2:.5 -:.5 F2:.5 -:2.5 |
+
+    Bb2:.8 -:1.2 F2:.8 -:1.2 | C3:.8 -:1.2 F2:.8 -:1.2 | Bb2:.8 -:1.2 D3:.8 -:1.2 | F2:.8 -:.2 F2:.5 G2:.5 A2:.5 Bb2:.5 A2:1 |
+    D3:.8 -:1.2 F2:.8 -:1.2 | Eb3:.8 -:1.2 E3:.8 -:1.2 | F3:.8 -:1.2 F2:.8 -:1.2 | Bb2:.8 -:1.2 Bb1:.5 -:.5 B2:1
+    """
+
+/// The plucked bass keeps its head throughout, so there's always a right note to be wrong against.
+priv const BASS: str = """
+    Bb2:1 -:1 F2:1 -:1 | C3:1 -:1 F2:1 -:1 | Bb2:1 -:1 F2:1 -:1 | F2:1 -:3 |
+    Bb2:1 -:1 F2:1 -:1 | Eb2:1 -:1 Bb2:1 -:1 | C3:1 -:1 F2:1 -:1 | Bb2:1 -:3 |
+    Bb1:1 -:1 F2:1 -:1 | C2:1 -:1 F2:1 -:1 | Bb1:1 -:1 D2:1 -:1 | F2:1 -:3 |
+    Bb1:1 -:1 F2:1 -:1 | -:4 | C2:1 -:1 F2:1 -:1 | Bb1:1 -:1 Bb1:1 -:1 |
+    G2:1 -:3 | F#2:1 -:3 | F2:1 -:3 | E2:1 -:3 | -:4 | C2:1 -:3 | Eb2:1 -:3 | A2:1 A2:1 A2:1 A2:1 |
+    D2:1 A2:1 D2:1 A2:1 | % | G2:1 D2:1 G2:1 D2:1 | % | C2:1 G2:1 C2:1 G2:1 | % | F2:1 C2:1 F2:1 C2:1 | F2:1 -:3 |
+    B1:1 -:1 F#2:1 -:1 | C#2:1 -:3 | -:4 | F2:1 F2:1 -:2 |
+    Bb1:1 -:1 F2:1 -:1 | C2:1 -:1 F2:1 -:1 | Bb1:1 -:1 D2:1 -:1 | F2:1 -:3 |
+    D2:1 -:1 F2:1 -:1 | Eb2:1 -:1 E2:1 -:1 | F2:1 -:1 F2:1 -:1 | Bb1:1 -:1 Bb1:1 -:1
+    """
+
+/// Plucked chords between the bass notes. Double time in the chase, silent wherever the band stops.
+priv const CHORDS: str = """
+    ..x...x. | % | % | ........ | ..x...x. | % | % | ....X... |
+    ..x...x. | % | % | ........ | ..x...x. | ........ | ..x...x. | ..x.X... |
+    ........ | % | % | % | % | % | % | % |
+    .x.x.x.x | % | % | % | % | % | % | X....... |
+    ..x...x. | ..x..... | ........ | X.X..... |
+    .x.x.x.x | % | % | ........ | .x.x.x.x | % | % | ..x.X...
+    """
+
+/// A slow, noble line that has no idea what everyone else is doing.
+priv const NOBLE: str = """
+    -:4 | % | % | % | Bb4:3 C5:1 | Eb5:3 D5:1 | C5:1 Bb4:1 A4:1 C5:1 | D5:1 -:3 |
+    -:4 | % | % | % | % | % | % | % |
+    -:4 | % | % | % | % | % | % | % |
+    A4:1 C5:1 A4:1 C5:1 | % | B4:1 D5:1 B4:1 D5:1 | % | C5:1 E5:1 C5:1 E5:1 | % | Eb5:.5 A4:.5 Eb5:.5 A4:.5 Eb5:.5 A4:.5 Eb5:.5 A4:.5 | -:4 |
+    -:4 | % | % | % |
+    D5:3 Bb4:1 | C5:2 Eb5:2 | D5:3 Bb4:1 | A4:1 -:3 | D5:3 F5:1 | Eb5:2 E5:2 | F5:2 Eb5:1 C5:1 | D5:1 -:1 D5:.5 -:1.5
+    """
+
+pub fn piece() -> earworm.Piece fails { earworm.BadScore } {
+    let chords = earworm.harmony(HARMONY, TIME)?
+    let nimble = earworm.melody(NIMBLE, TIME)?
+    let clumsy = earworm.melody(CLUMSY, TIME)?
+    let bass = earworm.melody(BASS, TIME)?
+    let noble = earworm.melody(NOBLE, TIME)?
+
+    let piece = earworm.Piece.new("two_burglars_one_ladder", TIME, lufs: -16.0)
+    piece.in_key(earworm.key("Bb major")?)
+    piece.over(chords)
+    piece.tune("nimble", nimble)
+    piece.tune("clumsy", clumsy)
+    piece.tune("noble", noble)
+    piece.add(nimble_one(nimble))
+    piece.add(clumsy_one(clumsy))
+    piece.add(bounce(chords, bass)?)
+    piece.add(kit()?)
+    piece.add(band(chords, nimble)?)
+    piece.add(lookout(chords, nimble, noble)?)
+    piece.add(mishaps())
+    piece
+}
+
+/// The same notes cut short, so quick ones stay crisp on instruments that ring on.
+priv fn clipped(notes: Vec<earworm.Note>) -> Vec<earworm.Note> {
+    let out: Vec<earworm.Note> = []
+    for n in notes { out.push(earworm.Note { beats: n.beats * 0.6, ..n }) }
+    out
+}
+
+/// Xylophone over a clarinet, swapped for plucked violins on tiptoe.
+priv fn nimble_one(nimble: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("nimble", TIME, reverb: 0.22, drive: 0.2, lufs: -19.5, layer: "burglars", loose: 0.004, seed: 21)
+    for (from, to) in [(CASE, TIPTOE), (CHASE, END)] {
+        let notes = earworm.between(nimble, TIME, from, to)
+        part.sing(.Xylophone, notes, pan: -0.25, gain: 0.7, up: 12)
+        part.sing(.ClarinetShort, notes, pan: -0.15, release: 0.06)
+    }
+    let steps = earworm.between(nimble, TIME, TIPTOE, CHASE)
+    part.sing(.PizzicatoViolins, steps, pan: -0.25, gain: 0.6)
+    part.sing(.ClarinetShort, steps, pan: -0.15, gain: 0.25, release: 0.06)
+    part
+}
+
+/// The tuba is the bass until the bassoon fancies the tune. They share the chase and the accidents.
+priv fn clumsy_one(clumsy: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("clumsy", TIME, reverb: 0.2, drive: 0.3, lufs: -20.5, layer: "burglars", loose: 0.006, seed: 22)
+    for (from, to) in [(CASE, BOAST), (OOPS - 1, END)] {
+        let notes = earworm.between(clumsy, TIME, from, to)
+        part.sing(.TubaShort, notes, pan: 0.1, release: 0.08)
+        part.sing(.BassoonShort, notes, pan: 0.25, gain: 0.6, up: 12, release: 0.08)
+    }
+    part.sing(.BassoonShort, clipped(earworm.between(clumsy, TIME, BOAST, TIPTOE)), pan: 0.25, gain: 1.7, release: 0.06)
+    part.sing(.BassoonShort, earworm.between(clumsy, TIME, TIPTOE, CHASE), pan: 0.25, gain: 0.5, release: 0.06)
+    let pursuit = clipped(earworm.between(clumsy, TIME, CHASE, OOPS - 1))
+    part.sing(.BassoonShort, pursuit, pan: 0.25, gain: 1.4, release: 0.06)
+    part.sing(.TubaShort, pursuit, pan: 0.1, gain: 0.7, up: -12, release: 0.06)
+    // the howlers, on a full-length tuba so they stick out: too high, too late, on the pipe, too high again
+    let howlers: [(u64, f64, i32, f64); 4] = [(4, 3.0, 47, 0.9), (8, 2.5, 34, 1.3), (20, 2.5, 44, 2.2), (44, 3.0, 47, 0.9)]
+    for (bar, beat, midi, gain) in howlers {
+        let note = earworm.Note { beat: TIME.bar(bar) + beat, beats: 0.95, midi }
+        part.play(.Tuba, note, 1.0, gain: gain, pan: 0.1, release: 0.08)
+        part.play(.Bassoon, earworm.Note { midi: midi + 12, ..note }, 1.0, gain: gain * 0.6, pan: 0.25, release: 0.08)
+    }
+    part
+}
+
+/// Bass and plucked chords, with a parlour piano to fill them out.
+priv fn bounce(chords: Vec<earworm.Chord>, bass: Vec<earworm.Note>) -> earworm.Part fails { earworm.BadScore } {
+    let part = earworm.Part.new("bounce", TIME, reverb: 0.2, lufs: -23.0, layer: "burglars", loose: 0.004, seed: 23)
+    for n in bass {
+        let sneaking = n.beat >= TIME.bar(TIPTOE) && n.beat < TIME.bar(CHASE - 1)
+        part.play(.Bass, n, if sneaking { 0.55 } else { 0.85 }, release: 0.12)
+    }
+    for h in earworm.rhythm(CHORDS, TIME, CASE, END)? {
+        let chord = earworm.chord_at(chords, h.beat)
+        for i in 1..4u64 {
+            let note = earworm.Note { beat: h.beat, beats: 0.35, midi: chord.voices[i] }
+            part.play(.Pizzicato, note, h.velocity, gain: 0.5, pan: 0.3, release: 0.1)
+            part.play(.Piano, note, h.velocity, gain: 0.45, pan: -0.05, release: 0.08)
+        }
+    }
+    part
+}
+
+/// A brisk two-step, a tapping foot in bar 14 and nothing at all when they freeze.
+priv fn kit() -> earworm.Part fails { earworm.BadScore } {
+    let part = earworm.Part.new("kit", TIME, reverb: 0.14, drive: 0.4, lufs: -21.0, layer: "wheels", loose: 0.003, seed: 24)
+    part.drum(.Kick, 33, earworm.rhythm("""
+        x...x... | % | % | x....... | x...x... | % | % | x...X... |
+        x...x... | % | % | x....... | x...x... | ........ | x...x... | x...X... |
+        ........ | % | % | % | % | % | % | o.o.o.o. |
+        x.x.x.x. | % | % | % | % | % | % | X....... |
+        X...X... | X....... | ........ | X.X..... |
+        X...X... | % | X...X.X. | X....... | X...X... | % | X...X.X. | X...X...
+        """, TIME, CASE, END)?, gain: 0.7)
+    part.drum(.SnareDrum, 60, earworm.rhythm("""
+        ....x..o....x..o | % | ....x..o....x.oo | ................ |
+        ....x..o....x..o | % | ....x..o....x.oo | ....x...X....... |
+        ....o.......o... | % | % | ................ | ....o.......o... | ................ | ....x..o....x.oo | ....x...X....... |
+        ................ | % | % | % | % | % | % | ........o.o.oooo |
+        ..o...o...o...o. | % | ..x...x...x...xo | % | % | ..x...x...x.x.x. | xoxoxoxoxoxoxxxx | X............... |
+        ..o.X..o..o.X..o | ..o.X........... | ................ | X...X...oooooxxx |
+        ..o.X..o..o.X..o | % | ..o.X..o..o.X.xx | ................ |
+        ..o.X..o..o.X..o | % | ..o.X..o..o.X.xx | ....X...X.......
+        """, TIME, CASE, END)?, gain: 1.1, pan: -0.05, release: 0.08)
+    part.drum(.Hat {}, 60, earworm.rhythm("""
+        .x.x.x.x | % | % | ........ | .x.x.x.x | % | % | .x.x.... |
+        ........ | % | % | % | % | % | .x.x.x.x | .x.x.... |
+        ........ | % | % | % | % | % | % | % |
+        xxxxxxxx | % | % | % | % | % | % | ........ |
+        .X.X.X.X | .X...... | ........ | ........ |
+        .X.X.X.X | % | % | ........ | .X.X.X.X | % | % | .X.X....
+        """, TIME, CASE, END)?, gain: 4.0, pan: 0.3)
+    part.drum(.Woodblock, 60, earworm.rhythm("x..x..x. | % | % | ........ | x..x..x. | x.x.x.x.", TIME, BOAST, BOAST + 6)?, gain: 0.5, pan: 0.4)
+    part.drum(.Woodblock, 60, earworm.rhythm("x.x.x.x. | ..x.x.x. | x.x.x.x. | ..x..... | ........ | x.x.x.x. | ..x.x.x. | x.xxxxxx", TIME, TIPTOE, CHASE)?, gain: 0.45, pan: -0.4)
+    part
+}
+
+/// Short brass. It joins halfway through each section, and one trumpet is last to notice the wrong key.
+priv fn band(chords: Vec<earworm.Chord>, nimble: Vec<earworm.Note>) -> earworm.Part fails { earworm.BadScore } {
+    let part = earworm.Part.new("band", TIME, reverb: 0.28, drive: 0.5, lufs: -21.0, loose: 0.005, seed: 25)
+    let stabs = earworm.rhythm("""
+        ........ | % | % | % | ...x..x. | % | % | x...X... |
+        ........ | % | % | % | % | % | ...x..x. | x...X... |
+        ........ | % | % | % | % | % | % | ......x. |
+        X....... | % | X..x..x. | % | X.....x. | % | X.X.X.X. | X....... |
+        x..x..x. | x..x.... | ........ | X.X..... |
+        X..x..x. | % | % | X....... | X..x..x. | % | X..x.xx. | X...X...
+        """, TIME, CASE, END)?
+    for h in stabs {
+        let chord = earworm.chord_at(chords, h.beat)
+        let stab = earworm.Note { beat: h.beat, beats: 0.45, midi: chord.voices[0] }
+        part.play(.TromboneShort, stab, h.velocity, gain: 0.7, pan: 0.35, release: 0.08)
+        part.play(.HornShort, earworm.Note { midi: chord.voices[2], ..stab }, h.velocity, gain: 0.7, pan: -0.35, release: 0.08)
+        part.play(.TrumpetShort, earworm.Note { midi: chord.voices[3], ..stab }, h.velocity, gain: 0.6, pan: 0.2, release: 0.08)
+    }
+
+    // the tune, for the wrong key and the first half of the right one
+    part.sing(.TrumpetShort, clipped(earworm.between(nimble, TIME, OOPS, OOPS + 2)), pan: 0.1, release: 0.06)
+    part.sing(.TrumpetShort, clipped(earworm.between(nimble, TIME, AWAY, AWAY + 4)), pan: 0.1, release: 0.06)
+    // carrying on alone, more and more doubtfully
+    let doubt = earworm.riff("-:2.5 A#4:.5 B4:.5 C#5:.5 | D#5:1 -:3", TIME, OOPS + 1, OOPS + 3)?
+    part.sing(.TrumpetShort, clipped(doubt), pan: 0.1, gain: 0.8, release: 0.08)
+    // sneaking, and laughing at the bassoon
+    part.sing(.MutedTrumpet, earworm.riff("-:2.5 F5:.5 E5:.5 Eb5:.5", TIME, BOAST + 3, BOAST + 4)?, pan: 0.2, gain: 0.8)
+    part.sing(.MutedTrumpet, earworm.riff("-:2 G4:1 F#4:1 | G4:3 -:1", TIME, 22, 24)?, pan: 0.2, gain: 0.5)
+    part
+}
+
+/// Up on the wall: the noble line, an alarm in the chase, and a trembling of strings before it.
+priv fn lookout(chords: Vec<earworm.Chord>, nimble: Vec<earworm.Note>, noble: Vec<earworm.Note>) -> earworm.Part fails { earworm.BadScore } {
+    let part = earworm.Part.new("lookout", TIME, reverb: 0.35, lufs: -23.0, seed: 26)
+    part.sing(.Flute, noble, pan: -0.3, up: 12)
+    part.sing(.Oboe, earworm.between(noble, TIME, CHASE, OOPS), pan: 0.3, gain: 0.7)
+    part.sing(.Violins, earworm.between(noble, TIME, AWAY, END), pan: -0.35, early: 0.12)
+    // giggles at the bassoon, and an all clear
+    part.sing(.PiccoloShort, earworm.riff("-:3 A6:.5 C7:.5", TIME, BOAST + 1, BOAST + 2)?, pan: -0.4, gain: 0.7)
+    part.sing(.PiccoloShort, earworm.riff("-:2.5 Gb6:.25 F6:.25 -:1", TIME, BOAST + 5, BOAST + 6)?, pan: -0.4, gain: 0.7)
+    part.sing(.PiccoloShort, earworm.riff("-:3 D6:.25 G6:.25 -:.5", TIME, 21, 22)?, pan: -0.4, gain: 0.7)
+    part.sing(.PiccoloShort, earworm.between(nimble, TIME, AWAY - 1, AWAY + 4), pan: -0.4, gain: 0.5, up: 12)
+    // the trembling, louder with each chord
+    for c in chords {
+        if c.beat < TIME.bar(22) || c.beat >= TIME.bar(CHASE) { continue }
+        let force = 0.3 + (c.beat - TIME.bar(22)) * 0.05
+        part.play(.ViolinsTremolo, earworm.Note { midi: c.voices[3] + 12, ..c.note(c.voices[3]) }, force, pan: -0.3, attack: 0.1, release: 0.15, early: 0.08)
+        part.play(.ViolasTremolo, c.note(c.voices[1]), force, pan: 0.3, attack: 0.1, release: 0.15, early: 0.08)
+    }
+    part
+}
+
+/// One hit of a percussion instrument.
+priv fn once(beat: f64, beats: f64) -> earworm.Note { earworm.Note { beat, beats, midi: 60 } }
+
+/// One accident each. Any of these twice and it stops being funny.
+priv fn mishaps() -> earworm.Part {
+    let part = earworm.Part.new("mishaps", TIME, reverb: 0.25, drive: 0.6, lufs: -25.0, loose: 0.0, seed: 27)
+    // the button the tuba misses in bar 8, and a rattle of teeth after the boast
+    part.play(.Cowbell, once(TIME.bar(8) + 2.0, 1.0), 0.6, pan: 0.3)
+    part.play(.Vibraslap, once(TIME.bar(16) + 2.0, 4.0), 0.6, pan: 0.3, release: 0.3)
+    // the pipe, and "shh"
+    part.play(.BrakeDrum, once(TIME.bar(20) + 2.5, 2.0), 0.8, pan: 0.1)
+    part.play(.Shaker, once(TIME.bar(21) + 1.5, 1.0), 1.0, pan: -0.2)
+    // winding up the chase, and how it ends
+    part.play(.Ratchet, once(TIME.bar(24) + 2.0, 2.0), 0.6, pan: 0.2, release: 0.05)
+    part.play(.Slapstick, once(TIME.bar(32), 1.0), 1.0, gain: 0.3)
+    part.play(.Crash, once(TIME.bar(32), 4.0), 0.7, gain: 0.6, release: 0.5)
+    part.play(.Flexatone, once(TIME.bar(32) + 1.0, 2.5), 0.7, pan: 0.2, release: 0.2)
+    // an idea: it was B flat
+    part.play(.Triangle, once(TIME.bar(35) + 3.5, 2.0), 0.8, pan: -0.2)
+    part.play(.Crash, once(TIME.bar(AWAY), 6.0), 0.6, gain: 0.5, release: 1.0)
+    part
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    provide { std.tasks.PoolTasks } { earworm.run(try piece()) }
+}

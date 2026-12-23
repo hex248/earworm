@@ -1,0 +1,67 @@
+namespace earworm
+
+/// What an agent can measure of a WAV file it can't hear.
+@derive(std.Json)
+pub struct Analysis {
+    file: str
+    seconds: f64
+    lufs: f64
+    /// The loudest 0.4 s.
+    loudest_lufs: f64
+    peak_dbtp: f64
+    /// How far loud and quiet passages differ, in LU.
+    range_lu: f64
+    /// Levels of the lows (below about 120 Hz), low mids, mids and highs.
+    sub_db: f64
+    low_db: f64
+    mid_db: f64
+    high_db: f64
+    /// 1 is mono, near 0 is wide, and below 0 may vanish on one speaker.
+    stereo_correlation: f64
+    dc_offset: f64
+    clipped_samples: u64
+    clicks: u64
+    /// The jump from the last sample back to the first, and the largest jump anywhere. A loop is seamless
+    /// when the first is no bigger than what the music does by itself.
+    loop_jump: f64
+    largest_jump: f64
+}
+
+pub fn analyse(file: str, buf: audio.Buffer) -> Analysis {
+    let r = audio.analyze_qa_loop(buf, 0.0, 0.0, 0.0, .Some(1.0))
+    Analysis {
+        file: file.clone()
+        seconds: buf.frames().to_f64() / buf.sample_rate.to_f64()
+        lufs: r.integrated_lufs.to_f64()
+        loudest_lufs: r.max_momentary_lufs.to_f64()
+        peak_dbtp: r.true_peak_dbtp.to_f64()
+        range_lu: r.lra_lu.to_f64()
+        sub_db: r.sub_db.to_f64()
+        low_db: r.low_db.to_f64()
+        mid_db: r.mid_db.to_f64()
+        high_db: r.high_db.to_f64()
+        stereo_correlation: r.stereo_correlation.to_f64()
+        dc_offset: r.dc_offset.to_f64()
+        clipped_samples: r.clipped_samples
+        clicks: r.click_count
+        loop_jump: r.seam_delta.to_f64()
+        largest_jump: r.max_step.to_f64()
+    }
+}
+
+pub fn Analysis.text(a: Analysis) -> str {
+    """
+    ${a.file}
+      length      ${tenth(a.seconds)} s
+      loudness    ${tenth(a.lufs)} LUFS, loudest ${tenth(a.loudest_lufs)}, range ${tenth(a.range_lu)} LU
+      peak        ${tenth(a.peak_dbtp)} dBTP, ${a.clipped_samples} clipped samples
+      balance     sub ${tenth(a.sub_db)}, low ${tenth(a.low_db)}, mid ${tenth(a.mid_db)}, high ${tenth(a.high_db)} dB
+      stereo      ${hundredth(a.stereo_correlation)} correlation
+      clicks      ${a.clicks}
+      loop join   jumps ${thousandth(a.loop_jump)}, against ${thousandth(a.largest_jump)} at most elsewhere
+
+    """
+}
+
+priv fn hundredth(x: f64) -> str { "${std.f64.round(x * 100.0) / 100.0}" }
+priv fn thousandth(x: f64) -> str { "${std.f64.round(x * 1000.0) / 1000.0}" }

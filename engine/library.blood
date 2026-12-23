@@ -1,0 +1,22 @@
+namespace earworm
+
+/// The version of the VSCO 2 Community Edition repository the catalogue was measured from.
+priv const VSCO: str = "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e"
+
+/// Where a recording can be downloaded.
+pub fn Recording.url(r: Recording) -> str {
+    let url = VSCO.clone()
+    for part in r.path.split("/") {
+        url.push("/")
+        std.url.encode_component(mut url, part)
+    }
+    url
+}
+
+/// The hash git gives a file's contents.
+pub fn git_hash(bytes: [u8]) -> str {
+    let h = std.crypto.Sha1.new()
+    h.update("blob ${bytes.len()}\0")
+    h.update(bytes)
+    std.enc.hex_str(h.finish())
+}

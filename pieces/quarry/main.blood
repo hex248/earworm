@@ -1,0 +1,169 @@
+/// Mossback quarry, from cog. 32 bars of 4/4 in D major, A A' B A''. The B section borrows from F major,
+/// then a suspended A turns it home.
+///
+/// The seeds repeat the performance in cog's original render, so the two can be compared.
+namespace quarry
+
+priv const TIME: earworm.Time = earworm.Time { bpm: 84.0, bars: 32 }
+
+priv const HARMONY: str = """
+    Gmaj7 | A/G | F#m7 | Bm7 | Em9 | A7 | Dmaj9 | D7 |
+    Gmaj7 | A/G | F#m7 | Bmadd9 | Em7 | G6/A | G6/D | Dadd9 |
+    Bbmaj7 | Cadd9 | Am7 | Dmadd9 | Gm7 | C7 | Fmaj7 | A7sus4 A7 |
+    Gmaj7 | A/G | F#7/A# | Bmadd9 | Em7 | F#m7 Gmaj7 | G6/A A7 | Dadd9
+    """
+
+priv const MELODY: str = """
+    F#5:1.5 E5:.5 D5:1 B4:1 | C#5:1.5 D5:.5 E5:2 | A5:1.5 F#5:.5 E5:1 C#5:1 | D5:3 -:1 |
+    B4:1 D5:.5 E5:.5 G5:1.5 F#5:.5 | E5:1.5 D5:.5 C#5:1 E5:1 | F#5:2.5 E5:.5 C#5:1 | A4:3 -:1 |
+    F#5:1.5 E5:.5 D5:1 B4:1 | C#5:1.5 D5:.5 E5:2 | A5:1.5 F#5:.5 E5:1 C#5:1 | B5:2 A5:1 F#5:1 |
+    G5:1.5 F#5:.5 E5:1 B4:1 | D5:1 E5:1 F#5:1 E5:1 | D5:4 | -:4 |
+    D5:1 F5:1 A5:1.5 G5:.5 | G5:1 E5:3 | C5:1 E5:1 G5:1.5 E5:.5 | F5:3 -:1 |
+    D5:1 F5:.5 G5:.5 Bb5:1.5 A5:.5 | G5:1 E5:1 C5:1 E5:1 | A5:3 G5:1 | E5:2 C#5:1 -:1 |
+    F#5:1.5 E5:.5 D5:1 B4:1 | C#5:1.5 D5:.5 E5:2 | A#5:1.5 F#5:.5 E5:1 C#5:1 | D5:1 F#5:1 B5:2 |
+    B5:1 A5:1 G5:1 F#5:1 | A5:1.5 F#5:.5 B4:1 D5:1 | F#5:1 E5:1 D5:1 C#5:1 | D5:3 -:1
+    """
+
+/// An answering line that moves while the melody holds, and rests while it moves.
+priv const COUNTER: str = """
+    -:4 | -:2 A4:1 C#5:1 | -:4 | -:1 F#4:1 A4:1 C#5:1 |
+    -:4 | -:4 | -:1 A4:1 C#5:2 | -:1 F#4:.5 A4:.5 C5:1 D5:1 |
+    -:4 | -:2 E4:1 A4:1 | -:4 | F#4:2 D5:2 |
+    B4:3 -:1 | -:4 | -:1 F#4:1 A4:1 D5:1 | E5:1.5 D5:.5 A4:2 |
+    -:4 | -:1 C5:1 D5:1 G4:1 | -:4 | -:1 A4:1 D5:1 E5:1 |
+    -:4 | -:4 | -:1 C5:1 E5:1 C5:1 | D5:2 G4:1 -:1 |
+    B4:4 | -:2 A4:1 C#5:1 | E4:2 F#4:2 | F#4:2 D5:2 |
+    E4:2 B4:2 | C#5:2 B4:2 | B4:2 A4:2 | A4:3 -:1
+    """
+
+/// The first bars of the B section, and of the return.
+priv const B: u64 = 17
+priv const RETURN: u64 = 25
+priv const END: u64 = 33
+
+pub fn piece() -> earworm.Piece fails { earworm.BadScore } {
+    let chords = earworm.harmony(HARMONY, TIME, earworm.Range {})?
+    let melody = earworm.melody(MELODY, TIME)?
+    let counter = earworm.melody(COUNTER, TIME)?
+
+    let piece = earworm.Piece.new("quarry", TIME, lufs: -16.0)
+    piece.add(piano(chords, melody))
+    piece.add(strings(chords))
+    piece.add(pulse(chords))
+    piece.add(winds(melody, counter))
+    piece.add(sparkle(chords, melody))
+    piece.add(chip(chords, melody))
+    piece
+}
+
+/// The tune over rolling quavers. It's the only layer that always plays.
+priv fn piano(chords: Vec<earworm.Chord>, melody: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("piano", TIME, reverb: 0.3, lufs: -21.0, seed: 7)
+    let touch = earworm.Touch { pan: -0.08, release: 0.5 }
+    for n in melody { part.play(.Piano, n, TIME.swell(n.beat), touch) }
+    for c in chords {
+        let (a, b, d, e) = (c.voices[0], c.voices[1], c.voices[2], c.voices[3])
+        let figure = [c.bass, a, b, d, e, d, b, a]
+        for i in 0..(c.beats * 2.0).to_u64() {
+            let later = i.to_f64() / 2.0
+            let note = earworm.Note { beat: c.beat + later, beats: c.beats - later, midi: figure[i] }
+            part.play(.Piano, note, TIME.swell(note.beat) * (if i > 0 { 0.5 } else { 0.64 }), touch)
+        }
+    }
+    part
+}
+
+/// Held chords that start early, so their slow attack lands on the beat. The violins rise an octave in
+/// the second half.
+priv fn strings(chords: Vec<earworm.Chord>) -> earworm.Part {
+    let part = earworm.Part.new("strings", TIME, reverb: 0.42, lufs: -23.0, seed: 793214549)
+    for c in chords {
+        let late = c.beat >= TIME.bar(B)
+        let velocity = if late { 0.95 } else { 0.8 }
+        let bow = earworm.Touch { attack: 0.28, release: 0.45, early: 0.06 }
+        part.play(.Cellos, c.note(c.bass), velocity, earworm.Touch { pan: 0.35, gain: 0.9, ..bow })
+        part.play(.Cellos, c.note(c.voices[0]), velocity, earworm.Touch { pan: 0.3, gain: 0.6, ..bow })
+        part.play(.Violas, c.note(c.voices[1]), velocity, earworm.Touch { pan: 0.12, gain: 0.7, ..bow })
+        part.play(.Violas, c.note(c.voices[2]), velocity, earworm.Touch { pan: 0.02, gain: 0.7, ..bow })
+        let top = c.voices[3] + (if late { 12 } else { 0 })
+        part.play(.Violins, c.note(top), velocity, earworm.Touch { pan: -0.35, gain: 0.62, ..bow })
+    }
+    part
+}
+
+/// The tune passes from flute to oboe and back, an octave up. A clarinet answers, joined by a horn.
+priv fn winds(melody: Vec<earworm.Note>, counter: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("winds", TIME, reverb: 0.38, lufs: -23.0, seed: 83936843)
+    part.sing(.Flute, earworm.between(melody, TIME, 9, B), pan: -0.2)
+    part.sing(.Oboe, earworm.between(melody, TIME, B, RETURN), pan: 0.15, gain: 0.85)
+    part.sing(.Flute, earworm.between(melody, TIME, RETURN, END), pan: -0.2, gain: 0.6, up: 12)
+    part.sing(.Clarinet, counter, pan: 0.25, gain: 0.75)
+    part.sing(.Horn, earworm.between(counter, TIME, RETURN, END), pan: 0.4, gain: 0.7, up: -12)
+    part
+}
+
+/// Harp runs up through each chord, twice as long every fourth bar, and bells on the tune's long notes.
+priv fn sparkle(chords: Vec<earworm.Chord>, melody: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("sparkle", TIME, reverb: 0.45, lufs: -28.0, seed: 2347970689)
+    let ring = TIME.beats(2.0)
+    for c in chords {
+        let long = std.f64.rem_euclid(c.beat, 16.0) == 12.0
+        let count = std.num.min(if long { 8 } else { 4 }, (c.beats * 2.0).to_u64())
+        for i in 0..count {
+            let step = i.to_f64() / (if long { 2.0 } else { 4.0 })
+            let note = earworm.Note { beat: c.beat + step, beats: ring, midi: c.voices[i % 4] + 12 * (i / 4).to_i32() }
+            part.play(.Harp, note, 0.55 + i.to_f64() * 0.04, pan: 0.4, attack: 0.001, release: 0.6)
+        }
+    }
+    for n in melody {
+        if n.beats < 2.0 { continue }
+        let note = earworm.Note { beat: n.beat, beats: ring, midi: n.midi + 12 }
+        part.play(.Glockenspiel, note, 0.5, gain: 0.5, pan: 0.3, attack: 0.001, release: 0.8)
+    }
+    part
+}
+
+/// Bass on the strong beats, root then fifth, with plucked chords between.
+priv fn pulse(chords: Vec<earworm.Chord>) -> earworm.Part {
+    let part = earworm.Part.new("pulse", TIME, reverb: 0.2, lufs: -24.0, seed: 2271016429)
+    for c in chords {
+        let low = if c.bass > 45 { c.bass - 12 } else { c.bass }
+        let pairs = (c.beats / 2.0).to_u64()
+        for i in 0..pairs {
+            let note = earworm.Note { beat: c.beat + (i * 2).to_f64(), beats: 1.2, midi: if i > 0 { low + 7 } else { low } }
+            part.play(.Bass, note, 0.85, gain: 1.2, release: 0.25)
+        }
+        for i in 0..pairs {
+            for j in 0..2u64 {
+                let beat = c.beat + (i * 2 + 1).to_f64() + j.to_f64() * 0.012
+                let note = earworm.Note { beat, beats: TIME.beats(0.5), midi: c.voices[j + 1] }
+                part.play(.Pizzicato, note, 0.7, gain: 0.6, pan: 0.3, attack: 0.001, release: 0.2)
+            }
+        }
+    }
+    part
+}
+
+/// A handheld doubles the tune, except where the flute has it, and adds an arpeggio in the second half.
+priv fn chip(chords: Vec<earworm.Chord>, melody: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("chip", TIME, reverb: 0.16, lufs: -27.0, loose: 0.0)
+    for n in melody {
+        if n.beat >= TIME.bar(9) && n.beat < TIME.bar(B) { continue }
+        let note = earworm.Note { beats: n.beats * 0.94, ..n }
+        part.play(.Chip { duty: 0.25 }, note, TIME.swell(n.beat), gain: 0.16, pan: -0.25, attack: 0.006, release: 0.06)
+    }
+    let order: [u64; 4] = [0, 2, 3, 1]
+    for c in chords {
+        if c.beat < TIME.bar(B) { continue }
+        for i in 0..(c.beats * 2.0).to_u64() {
+            if i % 4 == 3 { continue }
+            let note = earworm.Note { beat: c.beat + i.to_f64() / 2.0, beats: TIME.beats(0.13), midi: c.voices[order[i % 4]] + 12 }
+            part.play(.Chip { decay: 9.0 }, note, 0.5, gain: 0.13, pan: 0.45, attack: 0.006, release: 0.06)
+        }
+    }
+    part
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    provide { std.tasks.PoolTasks } { earworm.run(try piece()) }
+}

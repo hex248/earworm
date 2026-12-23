@@ -1,0 +1,145 @@
+namespace earworm
+
+/// One chord, voiced for four parts over a bass note.
+@derive(Copy, Eq, Show)
+pub struct Chord {
+    beat: f64
+    beats: f64
+    bass: i32
+    /// Low to high.
+    voices: [i32; 4]
+}
+
+/// A note held for the whole chord.
+pub fn Chord.note(c: Chord, midi: i32) -> Note { Note { beat: c.beat, beats: c.beats, midi } }
+
+/// Where the four voices may move.
+@derive(Copy)
+pub struct Range { low: i32 = 52, high: i32 = 72 }
+
+/// The bass sits in the octave from E2.
+priv const BASS_LOW: i32 = 40
+
+/// Chord symbols and the four tones the voices play, in semitones above the root. The bass already plays
+/// the root, so ninths leave it out.
+priv struct Quality { name: str, tones: [i32; 4] }
+priv const QUALITIES: [Quality; 21] = [
+    Quality { name: "", tones: [0, 4, 7, 12] }
+    Quality { name: "m", tones: [0, 3, 7, 12] }
+    Quality { name: "dim", tones: [0, 3, 6, 12] }
+    Quality { name: "aug", tones: [0, 4, 8, 12] }
+    Quality { name: "6", tones: [0, 4, 7, 9] }
+    Quality { name: "m6", tones: [0, 3, 7, 9] }
+    Quality { name: "7", tones: [0, 4, 7, 10] }
+    Quality { name: "maj7", tones: [0, 4, 7, 11] }
+    Quality { name: "m7", tones: [0, 3, 7, 10] }
+    Quality { name: "mmaj7", tones: [0, 3, 7, 11] }
+    Quality { name: "m7b5", tones: [0, 3, 6, 10] }
+    Quality { name: "dim7", tones: [0, 3, 6, 9] }
+    Quality { name: "9", tones: [4, 7, 10, 14] }
+    Quality { name: "maj9", tones: [4, 7, 11, 14] }
+    Quality { name: "m9", tones: [3, 7, 10, 14] }
+    Quality { name: "7b9", tones: [4, 7, 10, 13] }
+    Quality { name: "add9", tones: [0, 4, 7, 14] }
+    Quality { name: "madd9", tones: [0, 3, 7, 14] }
+    Quality { name: "sus2", tones: [0, 2, 7, 12] }
+    Quality { name: "sus4", tones: [0, 5, 7, 12] }
+    Quality { name: "7sus4", tones: [0, 5, 7, 10] }
+]
+
+/// Reads chord symbols such as `"Gmaj7 | A/G | Asus4 A7"`. Bars are split by `|`, and chords in one bar
+/// share it equally. The voices move as little as possible from each chord to the next.
+pub fn harmony(text: str, time: Time, range: Range) -> Vec<Chord> fails { BadScore } {
+    let bars = text.split("|")
+    check_bars(bars.len(), time.bars, "harmony")?
+    let previous: [i32; 4] = [range.low + 3, range.low + 7, range.low + 10, range.low + 14]
+    let chords: Vec<Chord> = []
+    for i in 0..bars.len() {
+        let symbols = words(bars[i])
+        if symbols.is_empty() {
+            fail BadScore { message: "harmony bar ${i + 1} is empty" }
+        }
+        let beats = time.meter / symbols.len().to_f64()
+        for j in 0..symbols.len() {
+            let (bass, classes) = read_symbol(symbols[j], i + 1)?
+            let .Some(voices) = fit(previous, classes, range) else {
+                fail BadScore {
+                    message: "harmony bar ${i + 1}: ${symbols[j]} doesn't fit between midi ${range.low} and ${range.high}. Widen the range"
+                }
+            }
+            previous = voices
+            chords.push(Chord { beat: time.bar(i + 1) + j.to_f64() * beats, beats, bass, voices })
+        }
+    }
+    chords
+}
+
+/// The bass note of a symbol, and the pitch classes of its four voices.
+priv fn read_symbol(symbol: str, bar: u64) -> (i32, [i32; 4]) fails { BadScore } {
+    let halves = symbol.split("/")
+    let (root, used) = pitch_class(halves[0]) ?? (0, 0)
+    let (low, low_used): (i32, u64) = if halves.len() == 2 { pitch_class(halves[1]) ?? (0, 0) } else { (root, 1) }
+    if used == 0 || low_used == 0 || halves.len() > 2 || (halves.len() == 2 && halves[1].len() != low_used) {
+        fail BadScore { message: "harmony bar $bar: $symbol isn't a chord. Write one such as F#m7 or A/G" }
+    }
+    let name = halves[0][used..]
+    for q in QUALITIES {
+        if q.name == name {
+            let classes: [i32; 4] = [0; 4]
+            for i in 0..4u64 { classes[i] = (root + q.tones[i] + 12) % 12 }
+            return (BASS_LOW + (low - BASS_LOW + 48) % 12, classes)
+        }
+    }
+    let known = std.text.join([q.name.clone() for q in QUALITIES if !q.name.is_empty()], ", ")
+    fail BadScore { message: "harmony bar $bar: $symbol has an unknown chord type, $name. Known types: $known" }
+}
+
+/// Leads into a chord. A triad doubles its root, or its fifth or third where a second root is out of range.
+priv fn fit(from: [i32; 4], classes: [i32; 4], range: Range) -> Option<[i32; 4]> {
+    let found = lead(from, classes, range)
+    if found is .Some(_) || classes[0] != classes[3] { return found }
+    let fifth = lead(from, [classes[0], classes[1], classes[2], classes[2]], range)
+    if fifth is .Some(_) { return fifth }
+    lead(from, [classes[0], classes[1], classes[2], classes[1]], range)
+}
+
+/// Tries every voicing of `classes` in range and keeps the one that moves least.
+priv fn lead(from: [i32; 4], classes: [i32; 4], range: Range) -> Option<[i32; 4]> {
+    let best: Option<[i32; 4]> = .None
+    let cost: i32 = std.i32.MAX
+    let octaves = ((range.high - range.low) / 12 + 2).to_u64()
+    let options = octaves * octaves * octaves * octaves
+    for pick in 0..options {
+        let voices: [i32; 4] = [0; 4]
+        let rest = pick
+        for i in 0..4u64 {
+            // the last voice changes fastest
+            let slot = 3 - i
+            voices[slot] = classes[slot] + 12 * (range.low / 12 + (rest % octaves).to_i32())
+            rest = rest / octaves
+        }
+        sort4(mut voices)
+        let distinct = voices[0] < voices[1] && voices[1] < voices[2] && voices[2] < voices[3]
+        if distinct && voices[0] >= range.low && voices[3] <= range.high {
+            let moved: i32 = 0
+            for i in 0..4u64 { moved += (voices[i] - from[i]).abs() }
+            if moved < cost {
+                cost = moved
+                best = .Some(voices)
+            }
+        }
+    }
+    best
+}
+
+priv fn sort4(mut v: [i32; 4]) {
+    for i in 1..4u64 {
+        let j = i
+        while j > 0 && v[j - 1] > v[j] {
+            let held = v[j]
+            v[j] = v[j - 1]
+            v[j - 1] = held
+            j -= 1
+        }
+    }
+}

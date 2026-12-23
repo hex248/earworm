@@ -1,0 +1,91 @@
+namespace earworm
+
+priv const SHORT: Time = Time { bpm: 120.0, bars: 1 }
+
+/// Four notes on a pulse wave, which needs no recordings. The last rings past the loop.
+priv fn bleep(name: str, lufs: f64) -> Part fails { BadScore } {
+    let part = Part.new(name, SHORT, lufs: lufs, seed: 3)
+    for n in melody("C5:1 E5:1 G5:1 C6:1", SHORT)? { part.play(.Chip {}, n, 0.8, release: 0.5) }
+    part
+}
+
+priv fn bleeps() -> Piece fails { BadScore } {
+    let piece = Piece.new("bleeps", SHORT, lufs: -20.0)
+    piece.add(bleep("high", -20.0)?)
+    piece.add(bleep("low", -26.0)?)
+    piece
+}
+
+priv fn no_recordings() -> Bank { Bank { clips: [] } }
+
+priv fn problem(piece: Piece) -> str needs { std.tasks.Tasks } {
+    try {
+        let _ = piece.uses()?
+        let _ = piece.render(no_recordings())?
+        ""
+    } catch { BadScore { message } => message }
+}
+
+test "a piece lands on its loudness, and its layers add up to the mix" {
+    provide { std.tasks.PoolTasks } {
+        let done = bleeps()?.render(no_recordings())?
+        assert done.full.frames() == 88200
+        let heard = audio.measure_lufs(done.full.samples, RATE)
+        assert (heard.integrated_lufs + 20.0).abs() < 0.1
+        assert done.layers.len() == 2
+        for i in 0..done.full.samples.len() {
+            assert (done.full.samples[i] - done.layers[0].audio.samples[i] - done.layers[1].audio.samples[i]).abs() < 0.0001
+        }
+    }
+}
+
+test "a piece that would pass its peak is made quieter" {
+    provide { std.tasks.PoolTasks } {
+        let piece = bleeps()?
+        piece.master = Master { lufs: 0.0, peak: -3.0 }
+        let done = piece.render(no_recordings())?
+        assert (done.peak + 3.0).abs() < 0.01 && done.lufs < 0.0
+    }
+}
+
+test "the same seed gives the same performance" {
+    provide { std.tasks.PoolTasks } {
+        let (a, b) = (bleeps()?.render(no_recordings())?, bleeps()?.render(no_recordings())?)
+        assert a.full.samples == b.full.samples
+    }
+}
+
+test "sound past the loop is folded onto its start" {
+    let long = audio.Buffer.silent(RATE, 10)
+    for x in mut long.samples { x = 1.0 }
+    let out = fold(long, 4)
+    assert out.frames() == 4
+    assert out.samples[0] == 3.0 && out.samples[7] == 2.0
+}
+
+test "parts that can't sound are refused" {
+    provide { std.tasks.PoolTasks } {
+        let quiet = Piece.new("quiet", SHORT, Master {})
+        quiet.add(Part.new("nobody", SHORT, PartOptions {}))
+        assert problem(quiet) == "part nobody is silent"
+
+        let deep = Part.new("deep", SHORT, PartOptions {})
+        deep.play(.Glockenspiel, Note { beat: 2.0, beats: 1.0, midi: 30 }, 0.5, Touch {})
+        let piece = Piece.new("deep", SHORT, Master {})
+        piece.add(move deep)
+        assert problem(piece) == "part deep, bar 1: Glockenspiel can't reach midi 30"
+    }
+}
+
+test "joined notes run on, and a phrase ends with a gap" {
+    let part = Part.new("tune", SHORT, loose: 0.0)
+    part.sing(.Flute, melody("C5:1 D5:1 -:1 E5:1", SHORT)?, Line {})
+    assert part.events[0].length == 0.5 && part.events[0].touch.release == 0.09
+    assert part.events[1].length == 0.46 && part.events[1].touch.release == 0.2
+}
+
+test "a recording's address escapes awkward names, and hashes match git's" {
+    let r = Recording { instrument: .Shaker, file: "", midi: 60.0, start: 0, gain: 1.0, path: "a b/C#4.wav", hash: "" }
+    assert r.url().ends_with("/a%20b/C%234.wav")
+    assert git_hash("hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"
+}

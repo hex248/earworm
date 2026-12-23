@@ -1,0 +1,6 @@
+Package {
+    name: "quarry"
+    entry: "quarry.main"
+    caps: [.Fs, .Env, .Stdio, .Scheduler]
+    deps: [Dep { name: "earworm", source: .Path { path: "../../engine" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }]
+}

@@ -1,0 +1,54 @@
+namespace earworm
+
+/// What can play a note. All but `Chip` are recordings from VSCO 2 Community Edition.
+@derive(Copy, Eq, Show)
+pub enum Instrument {
+    Piano
+    LoudPiano
+    Harp
+    Glockenspiel
+    Violins
+    Violas
+    Cellos
+    /// Plucked cellos.
+    Pizzicato
+    /// A plucked double bass.
+    Bass
+    Flute
+    Oboe
+    Clarinet
+    Horn
+    Trumpet
+    Timpani
+    TimpaniRoll
+    /// Unpitched: play it at midi 60.
+    Crash
+    /// A single soft stroke on a suspended cymbal. Unpitched: play it at midi 60.
+    Cymbal
+    /// A roll that grows on a suspended cymbal. Unpitched: play it at midi 60.
+    CymbalSwell
+    /// Midi 60 to 67 are eight different shakes.
+    Shaker
+    /// A handheld console's pulse wave. `duty` is the pulse width. A higher `decay` is pluckier.
+    Chip { duty: f64 = 0.5, decay: f64 = 2.2 }
+}
+
+pub fn Instrument.name(i: Instrument) -> str {
+    if i is .Chip { .. } { "Chip" } else { "$i".replace("Instrument.", "") }
+}
+
+/// One recorded note, and what's needed to fetch and play it.
+pub struct Recording {
+    instrument: Instrument
+    /// Its place in the samples folder.
+    file: str
+    /// The pitch it really sounds, which can fall between two notes.
+    midi: f64
+    /// Frames of silence before the attack.
+    start: u64
+    /// Brings every recording to the same loudness just after the attack.
+    gain: f64
+    /// Its place in the VSCO repository, and the git hash of its contents.
+    path: str
+    hash: str
+}

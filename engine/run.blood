@@ -1,0 +1,137 @@
+namespace earworm
+
+/// The command line every piece has.
+@derive(cli.Command)
+pub enum PieceCommand {
+    @cli.Command(help: "Write the full mix and each layer as WAV files")
+    Render {
+        @cli.Command(short: "o", help: "Folder for the WAV files", default: "out")
+        out: str
+        @cli.Command(help: "Samples folder. Defaults to EARWORM_SAMPLES, then ~/.local/share/earworm/samples")
+        samples: Option<str>
+        @cli.Command(help: "Print the report as JSON")
+        json: bool
+    }
+    @cli.Command(help: "List the parts, instruments and length without rendering")
+    Info {
+        @cli.Command(help: "Print as JSON")
+        json: bool
+    }
+}
+
+/// Runs a piece's command line. A piece's `main` is
+/// `provide { std.tasks.PoolTasks } { earworm.run(try piece()) }`.
+pub fn run(piece: Result<Piece, BadScore>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+    try {
+        let command = cli.parse<PieceCommand>(std.os.args())?
+        let p = match piece {
+            .Ok(p) => p
+            .Err(e) => fail BadScore { message: e.message.clone() }
+        }
+        match command {
+            .Render { out, samples, json } => render_files(p, out, samples_folder(samples), json)?
+            .Info { json } => std.sys.Stdio.write_out(describe(p, json))?
+        }
+        0
+    } catch {
+        BadScore { message } => complain(message)
+        audio.Error { detail } => complain(detail)
+        std.sys.IoError { .. } => complain("couldn't write the output")
+        u => cli.report(u)
+    }
+}
+
+priv fn complain(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("error: $message")
+    1
+}
+
+/// Where downloaded samples live.
+pub fn samples_folder(chosen: Option<str>) -> str needs { std.sys.Env } {
+    if chosen is .Some(folder) { return folder.clone() }
+    if std.sys.Env.var("EARWORM_SAMPLES") is .Some(folder) { return folder.clone() }
+    std.path.join(std.sys.Env.var("HOME") ?? ".", ".local/share/earworm/samples")
+}
+
+@derive(std.Json)
+priv struct Report {
+    name: str
+    seconds: f64
+    lufs: f64
+    peak_dbtp: f64
+    files: Vec<str>
+    parts: Vec<Level>
+}
+
+priv fn render_files(p: Piece, out: str, samples: str, json: bool)
+    needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks }
+    fails { BadScore, audio.Error, std.sys.IoError }
+{
+    let bank = Bank.load(samples, p.uses()?)?
+    let done = p.render(bank)?
+    std.sys.Fs.make_dir_all(out)?
+    let files: Vec<str> = [std.path.join(out, "${p.name}.wav")]
+    audio.write_wav(files[0], done.full)?
+    for l in done.layers {
+        let file = std.path.join(out, "${p.name}-${l.name}.wav")
+        audio.write_wav(file, l.audio)?
+        files.push(move file)
+    }
+    let report = Report { name: p.name.clone(), seconds: p.loop_seconds(), lufs: done.lufs, peak_dbtp: done.peak, files, parts: done.parts.clone() }
+    if json {
+        std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
+        return
+    }
+    let text = "${report.name}  ${tenth(report.seconds)} s loop, ${tenth(report.lufs)} LUFS, peak ${tenth(report.peak_dbtp)} dBTP\n"
+    for l in report.parts { text.push("  ${l.name}: ${tenth(l.raw_lufs)} LUFS as played, ${tenth(l.gain_db)} dB to reach its target\n") }
+    for f in report.files { text.push("  $f\n") }
+    std.sys.Stdio.write_out(text)?
+}
+
+@derive(std.Json)
+priv struct PartInfo {
+    name: str
+    layer: str
+    lufs: f64
+    reverb: f64
+    notes: u64
+    instruments: Vec<str>
+    lowest: i32
+    highest: i32
+}
+
+@derive(std.Json)
+priv struct Info {
+    name: str
+    bpm: f64
+    meter: f64
+    bars: u64
+    seconds: f64
+    layers: Vec<str>
+    parts: Vec<PartInfo>
+}
+
+priv fn describe(p: Piece, json: bool) -> str {
+    let parts = [part_info(part) for part in p.parts]
+    let info = Info { name: p.name.clone(), bpm: p.time.bpm, meter: p.time.meter, bars: p.time.bars, seconds: p.loop_seconds(), layers: p.layers(), parts }
+    if json { return "${std.json.encode(info)}\n" }
+    let text = "${info.name}  ${info.bars} bars of ${beats_text(info.meter)} at ${beats_text(info.bpm)} bpm, ${tenth(info.seconds)} s loop\n"
+    for i in info.parts {
+        text.push("  ${i.name} (layer ${i.layer}): ${i.notes} notes, midi ${i.lowest} to ${i.highest}, ${beats_text(i.lufs)} LUFS, ${std.text.join(i.instruments, ", ")}\n")
+    }
+    text
+}
+
+priv fn part_info(part: Part) -> PartInfo {
+    let instruments: Vec<str> = []
+    let (lowest, highest): (i32, i32) = (127, 0)
+    for e in part.events {
+        let name = e.instrument.name()
+        if !instruments.contains(name) { instruments.push(name.clone()) }
+        lowest = std.num.min(lowest, e.midi)
+        highest = std.num.max(highest, e.midi)
+    }
+    PartInfo { name: part.name.clone(), layer: part.layer.clone(), lufs: part.lufs, reverb: part.reverb, notes: part.events.len(), instruments, lowest, highest }
+}
+
+priv fn tenth(x: f64) -> str { "${std.f64.round(x * 10.0) / 10.0}" }

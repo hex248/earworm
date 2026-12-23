@@ -1,0 +1,146 @@
+namespace earworm
+
+/// How an instrument is played: its level and place in the mix, and how each note starts and stops.
+@derive(Copy)
+pub struct Touch {
+    gain: f64 = 1.0
+    /// -1 is left, 1 is right.
+    pan: f64 = 0.0
+    /// Seconds.
+    attack: f64 = 0.002
+    /// Seconds.
+    release: f64 = 0.3
+    /// Seconds to start before the beat, so slow attacks arrive on it.
+    early: f64 = 0.0
+}
+
+/// How a melody instrument plays a line. Notes that touch are joined, and the end of a phrase gets a gap.
+@derive(Copy)
+pub struct Line {
+    gain: f64 = 1.0
+    pan: f64 = 0.0
+    /// Semitones to move the whole line.
+    up: i32 = 0
+    attack: f64 = 0.05
+    /// Seconds, at the end of a phrase.
+    release: f64 = 0.2
+    /// Seconds, between joined notes.
+    joined: f64 = 0.09
+}
+
+/// One note, timed in seconds and ready to render.
+pub struct Event {
+    instrument: Instrument
+    at: f64
+    length: f64
+    midi: i32
+    velocity: f64
+    touch: Touch
+}
+
+pub struct PartOptions {
+    /// Parts that share a layer are exported together. A part without one is its own layer.
+    layer: str = ""
+    /// Share of the hall's sound. About 0.2 for a bass, up to 0.6 for a distant horn.
+    reverb: f64 = 0.35
+    /// The part's own loudness, before the piece is mastered.
+    lufs: f64 = -24.0
+    /// The most a player strays from the beat, in seconds.
+    loose: f64 = 0.009
+    /// Chooses how a player strays. The same seed always gives the same performance.
+    seed: u32 = 1
+}
+
+/// One player, or a group that is balanced together.
+pub struct Part {
+    name: str
+    layer: str
+    reverb: f64
+    lufs: f64
+    loose: f64
+    time: Time
+    dice: u64
+    events: Vec<Event>
+}
+
+pub fn Part.new(name: str, time: Time, options: PartOptions) -> Part {
+    Part {
+        name: name.clone()
+        layer: if options.layer.is_empty() { name.clone() } else { options.layer.clone() }
+        reverb: options.reverb
+        lufs: options.lufs
+        loose: options.loose
+        time
+        dice: options.seed.to_u64()
+        events: []
+    }
+}
+
+/// Plays one note. `velocity` runs from 0 to 1, and `Time.swell` gives a natural one.
+pub fn Part.play(mut p: Part, instrument: Instrument, note: Note, velocity: f64, touch: Touch) {
+    let stray = if p.loose > 0.0 { (p.roll() + p.roll() - 1.0) * p.loose } else { 0.0 }
+    p.events.push(Event {
+        instrument
+        at: std.f64.max(0.0, p.time.seconds(note.beat) - touch.early + stray)
+        length: p.time.seconds(note.beats)
+        midi: note.midi
+        velocity
+        touch
+    })
+}
+
+/// Plays a tune with one instrument, swelling through each phrase and joining its notes.
+pub fn Part.sing(mut p: Part, instrument: Instrument, notes: Vec<Note>, line: Line) {
+    for i in 0..notes.len() {
+        let n = notes[i]
+        let joined = i + 1 < notes.len() && (notes[i + 1].beat - (n.beat + n.beats)).abs() < 0.01
+        let touch = Touch {
+            gain: line.gain
+            pan: line.pan
+            attack: line.attack
+            release: if joined { line.joined } else { line.release }
+        }
+        let beats = if joined { n.beats } else { n.beats * 0.92 }
+        p.play(instrument, Note { beat: n.beat, beats, midi: n.midi + line.up }, p.time.swell(n.beat), touch)
+    }
+}
+
+/// A repeatable random number from 0 up to 1.
+priv fn Part.roll(mut p: Part) -> f64 {
+    p.dice = (p.dice * 1664525 + 1013904223) & 0xFFFF_FFFF
+    p.dice.to_f64() / 4294967296.0
+}
+
+@derive(Copy)
+pub struct Master {
+    /// Loudness with every layer playing.
+    lufs: f64 = -17.5
+    /// The highest true peak. A piece that would pass it is made quieter instead of being limited.
+    peak: f64 = -1.0
+}
+
+/// A piece of music that loops after its last bar.
+pub struct Piece {
+    name: str
+    time: Time
+    master: Master
+    parts: Vec<Part>
+}
+
+pub fn Piece.new(name: str, time: Time, master: Master) -> Piece {
+    Piece { name: name.clone(), time, master, parts: [] }
+}
+
+pub fn Piece.add(mut p: Piece, move part: Part) { p.parts.push(move part) }
+
+/// Seconds before the piece repeats.
+pub fn Piece.loop_seconds(p: Piece) -> f64 { p.time.seconds(p.time.length()) }
+
+/// The layers, in the order they first appear.
+pub fn Piece.layers(p: Piece) -> Vec<str> {
+    let names: Vec<str> = []
+    for part in p.parts {
+        if !names.contains(part.layer) { names.push(part.layer.clone()) }
+    }
+    names
+}

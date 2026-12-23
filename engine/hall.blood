@@ -1,0 +1,46 @@
+namespace earworm
+
+priv const COMBS: [u64; 8] = [1557, 1617, 1491, 1422, 1277, 1356, 1188, 1116]
+priv const PASSES: [u64; 4] = [556, 441, 341, 225]
+/// Extra frames on the right, so the two sides differ.
+priv const SPREAD: u64 = 37
+priv const PRE_DELAY: f64 = 0.022
+
+/// Adds a small hall: eight combs and four allpasses a side, after a short delay.
+priv fn hall(mut out: [f32], wet: f64) {
+    let frames = out.len() / 2
+    let delay = (PRE_DELAY * RATE_F).to_u64()
+    let input: Vec<f32> = Vec.filled(frames, 0.0)
+    for i in delay..frames { input[i] = (out[(i - delay) * 2] + out[(i - delay) * 2 + 1]) * 0.5 }
+    for side in 0..2u64 {
+        let echo: Vec<f32> = Vec.filled(frames, 0.0)
+        for size in COMBS { comb(input, mut echo, (size.to_f64() * 1.35).to_u64() + side * SPREAD) }
+        for size in PASSES { allpass(mut echo, size + side * SPREAD) }
+        let share = wet.to_f32()
+        for i in 0..frames { out[i * 2 + side] = out[i * 2 + side] + echo[i] * share }
+    }
+}
+
+priv fn comb(input: [f32], mut echo: [f32], size: u64) {
+    let line: Vec<f32> = Vec.filled(size, 0.0)
+    let damp: f32 = 0.0
+    let j: u64 = 0
+    for i in 0..input.len() {
+        let v = line[j]
+        damp = v * 0.68 + damp * 0.32
+        line[j] = input[i] + damp * 0.86
+        echo[i] = echo[i] + v * 0.125
+        j = if j + 1 == size { 0 } else { j + 1 }
+    }
+}
+
+priv fn allpass(mut echo: [f32], size: u64) {
+    let line: Vec<f32> = Vec.filled(size, 0.0)
+    let j: u64 = 0
+    for x in mut echo {
+        let v = line[j]
+        line[j] = x + v * 0.5
+        x = v - x * 0.5
+        j = if j + 1 == size { 0 } else { j + 1 }
+    }
+}

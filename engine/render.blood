@@ -1,0 +1,98 @@
+namespace earworm
+
+/// How long notes and the hall may ring past the loop before they are folded back onto its start.
+priv const TAIL_SECONDS: u64 = 6
+
+/// A finished piece. The layers add up to `full`.
+pub struct Render {
+    full: audio.Buffer
+    layers: Vec<Layer>
+    parts: Vec<Level>
+    lufs: f64
+    /// dBTP.
+    peak: f64
+}
+
+pub struct Layer {
+    name: str
+    audio: audio.Buffer
+}
+
+/// How loud a part came out, and the gain that brought it to its target.
+@derive(std.Json)
+pub struct Level {
+    name: str
+    raw_lufs: f64
+    gain_db: f64
+}
+
+/// Plays every part at once, then mixes them.
+pub fn Piece.render(p: Piece, bank: Bank) -> Render needs { std.tasks.Tasks } fails { BadScore } {
+    let stems = std.tasks.par_map_dynamic(p.parts, 1) { part => part.stem(bank) }
+    p.mix(stems)?
+}
+
+/// Sets each part to its own loudness, then moves all of them together to the target. `stems` holds one
+/// for each part, in order. Blood's tasks can't be built for the web, so a browser calls this and
+/// `Part.stem` itself.
+pub fn Piece.mix(p: Piece, stems: Vec<Stem>) -> Render fails { BadScore } {
+    let frames = p.time.frames()
+    let names = p.layers()
+    let layers = [Layer { name: n.clone(), audio: audio.Buffer.silent(RATE, frames) } for n in names]
+    let levels: Vec<Level> = []
+    for i in 0..p.parts.len() {
+        let part = p.parts[i]
+        if stems[i].lufs < -70.0 { fail BadScore { message: "part ${part.name} is silent" } }
+        let gain = part.lufs - stems[i].lufs
+        levels.push(Level { name: part.name.clone(), raw_lufs: stems[i].lufs, gain_db: gain })
+        for j in 0..names.len() {
+            if names[j] == part.layer { add(mut layers[j].audio.samples, stems[i].audio.samples, db(gain)) }
+        }
+    }
+    let full = audio.Buffer.silent(RATE, frames)
+    for l in layers { add(mut full.samples, l.audio.samples, 1.0) }
+    let raw = audio.measure_lufs(full.samples, RATE)
+    let (loud, peak) = (raw.integrated_lufs.to_f64(), raw.true_peak_dbtp.to_f64())
+    let gain = std.f64.min(p.master.lufs - loud, p.master.peak - peak)
+    scale(mut full.samples, db(gain))
+    for l in mut layers { scale(mut l.audio.samples, db(gain)) }
+    Render { full, layers, parts: levels, lufs: loud + gain, peak: peak + gain }
+}
+
+/// One part before balancing, looped and with its share of the hall.
+pub struct Stem {
+    audio: audio.Buffer
+    lufs: f64
+}
+
+pub fn Part.stem(part: Part, bank: Bank) -> Stem {
+    let frames = part.time.frames()
+    let long = audio.Buffer.silent(RATE, frames + TAIL_SECONDS * RATE.to_u64())
+    for e in part.events { perform(mut long.samples, e, bank) }
+    hall(mut long.samples, part.reverb)
+    let folded = fold(long, frames)
+    let lufs = audio.measure_lufs(folded.samples, RATE).integrated_lufs.to_f64()
+    Stem { audio: folded, lufs }
+}
+
+/// Adds everything ringing past the loop back onto its start, so the join can't be heard.
+priv fn fold(long: audio.Buffer, frames: u64) -> audio.Buffer {
+    let out = audio.Buffer.silent(RATE, frames)
+    for i in 0..long.samples.len() {
+        let o = i % (frames * 2)
+        out.samples[o] = out.samples[o] + long.samples[i]
+    }
+    out
+}
+
+priv fn add(mut to: [f32], from: [f32], gain: f64) {
+    let g = gain.to_f32()
+    for i in 0..to.len() { to[i] = to[i] + from[i] * g }
+}
+
+priv fn scale(mut samples: [f32], gain: f64) {
+    let g = gain.to_f32()
+    for x in mut samples { x = x * g }
+}
+
+priv fn db(level: f64) -> f64 { std.f64.pow(10.0, level / 20.0) }

@@ -1,0 +1,10 @@
+/// The `earworm` command.
+Package {
+    name: "earworm.tool"
+    entry: "earworm.tool.main"
+    caps: [.Fs, .Env, .Stdio, .Scheduler, .Process]
+    deps: [
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+        Dep { name: "earworm", source: .Path { path: "../engine" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }
+    ]
+}

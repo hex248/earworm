@@ -1,0 +1,88 @@
+namespace earworm
+
+/// Adds one note to `out`, which is interleaved stereo.
+priv fn perform(mut out: [f32], e: Event, bank: Bank) {
+    let angle = (e.touch.pan + 1.0) * std.f64.PI / 4.0
+    let (right, left) = std.f64.sin_cos(angle)
+    match e.instrument {
+        .Chip { duty, decay } => pulse(mut out, e, duty, decay, left, right)
+        _ => recorded(mut out, e, bank, left, right)
+    }
+}
+
+/// Plays a recording at the speed that gives the right pitch.
+priv fn recorded(mut out: [f32], e: Event, bank: Bank, left: f64, right: f64) {
+    let at = nearest(e.instrument, e.midi)
+    let clip = bank.clips[at]
+    let samples = clip.samples.view_of()
+    let step = bend(at, e.midi)
+    let gain = e.touch.gain * std.f64.pow(e.velocity, 1.4) * std.f64.sqrt(2.0)
+    let (gain_l, gain_r) = (gain * left, gain * right)
+    let start = std.f64.round(e.at * RATE_F).to_u64()
+    let room = std.u64.saturating_sub(out.len() / 2, start)
+    let total = std.num.min(((e.length + e.touch.release) * RATE_F).to_u64(), room)
+    for i in 0..total {
+        let p = i.to_f64() * step
+        let k = p.to_u64()
+        if k + 1 >= clip.frames || k * 2 + 3 >= samples.len() { break }
+        let f = p - k.to_f64()
+        let t = i.to_f64() / RATE_F
+        let fade_in = std.f64.min(1.0, t / std.f64.max(e.touch.attack, 0.0005))
+        let fade_out = if t > e.length { std.f64.max(0.0, 1.0 - (t - e.length) / e.touch.release) } else { 1.0 }
+        // keeps a recording that runs out before its note from clicking
+        let remaining = (clip.frames.to_f64() - p) / step / RATE_F
+        let level = fade_in * fade_out * fade_out * std.f64.min(1.0, remaining * 4.0)
+        let l = samples[k * 2].to_f64() * (1.0 - f) + samples[k * 2 + 2].to_f64() * f
+        let r = samples[k * 2 + 1].to_f64() * (1.0 - f) + samples[k * 2 + 3].to_f64() * f
+        let o = (start + i) * 2
+        out[o] = out[o] + (l * level * gain_l).to_f32()
+        out[o + 1] = out[o + 1] + (r * level * gain_r).to_f32()
+    }
+}
+
+priv const HARMONICS: u64 = 18
+
+/// A pulse wave built from its harmonics, so it never aliases, with vibrato that arrives late.
+priv fn pulse(mut out: [f32], e: Event, duty: f64, decay: f64, left: f64, right: f64) {
+    let hz = midi_hz(e.midi.to_f64())
+    let harmonics = std.num.min(HARMONICS, (9000.0 / hz).to_u64())
+    let weights: [f64; 18] = [0.0; 18]
+    for h in 0..harmonics {
+        let n = (h + 1).to_f64()
+        weights[h] = 2.0 / (n * std.f64.PI) * std.f64.sin(std.f64.PI * n * duty) / (1.0 + (n / 9.0) * (n / 9.0))
+    }
+    let gain = e.touch.gain * e.velocity
+    let start = std.f64.round(e.at * RATE_F).to_u64()
+    let room = std.u64.saturating_sub(out.len() / 2, start)
+    let total = std.num.min(((e.length + e.touch.release) * RATE_F).to_u64(), room)
+    let phase: f64 = 0.0
+    for i in 0..total {
+        let t = i.to_f64() / RATE_F
+        let depth = std.f64.clamp((t - 0.25) / 0.3, 0.0, 1.0) * 0.12
+        let bent = if depth > 0.0 { hz * std.f64.exp2(depth * std.f64.sin(std.f64.TAU * 5.4 * t) / 12.0) } else { hz }
+        phase = std.f64.fract(phase + bent / RATE_F)
+        let fade_out = if t > e.length { std.f64.max(0.0, 1.0 - (t - e.length) / e.touch.release) } else { 1.0 }
+        let level = std.f64.min(1.0, t / std.f64.max(e.touch.attack, 0.0005)) * (0.35 + 0.65 * std.f64.exp(0.0 - t * decay)) * fade_out
+        let v = stack(phase, weights, harmonics) * level * gain
+        let o = (start + i) * 2
+        out[o] = out[o] + (v * left).to_f32()
+        out[o + 1] = out[o + 1] + (v * right).to_f32()
+    }
+}
+
+/// Sums weighted harmonics of a sine at `phase` turns, stepping from each to the next by rotation.
+@inline
+priv fn stack(phase: f64, weights: [f64], harmonics: u64) -> f64 {
+    let (s1, c1) = std.f64.sin_cos(std.f64.TAU * phase)
+    let (s, c) = (s1, c1)
+    let sum: f64 = 0.0
+    for h in 0..harmonics {
+        sum += weights[h] * s
+        let next = s * c1 + c * s1
+        c = c * c1 - s * s1
+        s = next
+    }
+    sum
+}
+
+priv fn midi_hz(midi: f64) -> f64 { 440.0 * std.f64.exp2((midi - 69.0) / 12.0) }

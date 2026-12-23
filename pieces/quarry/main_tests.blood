@@ -1,0 +1,15 @@
+namespace quarry
+
+test "the voices match cog's, including the held chord in bar 15" {
+    let chords = earworm.harmony(HARMONY, TIME, earworm.Range {})?
+    assert chords.len() == 35
+    assert chords[0].bass == 43 && chords[0].voices == [55, 59, 62, 66]
+    assert chords[14].bass == 50 && chords[14].voices == chords[13].voices
+    assert chords[28].bass == 47 && chords[28].voices == [54, 61, 62, 71]
+    assert chords[34].bass == 50 && chords[34].voices == [54, 62, 64, 69]
+}
+
+test "every part has the notes cog played" {
+    let counts = [p.events.len() for p in piece()?.parts]
+    assert counts == [355, 175, 192, 135, 182, 172]
+}

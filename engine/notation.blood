@@ -1,0 +1,118 @@
+namespace earworm
+
+/// A mistake in a piece, worded so whoever wrote it can find and fix it.
+@derive(Eq, Show)
+pub struct BadScore { message: str }
+
+@derive(Copy, Eq, Show)
+pub struct Note {
+    beat: f64
+    beats: f64
+    midi: i32
+}
+
+/// Beats may miss the bar line by this much, so thirds of a beat can be written as decimals.
+priv const SLACK: f64 = 0.001
+
+priv const LOWEST: i32 = 21
+priv const HIGHEST: i32 = 108
+
+/// Reads a tune such as `"F#5:1.5 E5:.5 D5:1 -:1 | C#5:4"`. Each token is a pitch or a rest (`-`), then
+/// its length in beats, written `1.5` or `1/3`. Bars are split by `|`, and each must fill the metre.
+pub fn melody(text: str, time: Time) -> Vec<Note> fails { BadScore } {
+    let bars = text.split("|")
+    check_bars(bars.len(), time.bars, "melody")?
+    let notes: Vec<Note> = []
+    for i in 0..bars.len() {
+        let start = time.bar(i + 1)
+        let beat: f64 = 0.0
+        for token in words(bars[i]) {
+            let (name, beats) = split_token(token, i + 1)?
+            if name != "-" {
+                notes.push(Note { beat: start + beat, beats, midi: pitch(name, i + 1)? })
+            }
+            beat += beats
+        }
+        if (beat - time.meter).abs() > SLACK {
+            fail BadScore {
+                message: "melody bar ${i + 1} lasts ${beats_text(beat)} beats, not ${beats_text(time.meter)}: ${bars[i].trim()}"
+            }
+        }
+    }
+    notes
+}
+
+/// The notes that start in `[from, to)`, given as bar numbers.
+pub fn between(notes: Vec<Note>, time: Time, from: u64, to: u64) -> Vec<Note> {
+    [n for n in notes if n.beat >= time.bar(from) && n.beat < time.bar(to)]
+}
+
+priv fn check_bars(found: u64, wanted: u64, what: str) fails { BadScore } {
+    if found != wanted {
+        fail BadScore { message: "$what has $found bars, but the piece has $wanted" }
+    }
+}
+
+/// Splits on any run of spaces or line breaks.
+priv fn words(text: str) -> Vec<str> {
+    [w.clone() for w in text.replace("\n", " ").replace("\t", " ").split(" ") if !w.is_empty()]
+}
+
+priv fn split_token(token: str, bar: u64) -> (str, f64) fails { BadScore } {
+    let parts = token.split(":")
+    if parts.len() != 2 {
+        fail BadScore { message: "melody bar $bar: expected pitch:beats, such as F#5:1.5, but found $token" }
+    }
+    let beats = parse_beats(parts[1]) ?? 0.0
+    if !(beats > 0.0) {
+        fail BadScore { message: "melody bar $bar: $token needs a length above zero, such as 1.5, .5 or 1/3" }
+    }
+    (parts[0].clone(), beats)
+}
+
+priv fn parse_beats(text: str) -> f64 fails { std.Malformed } {
+    let parts = text.split("/")
+    let top = std.num.parse_f64(if parts[0].starts_with(".") { "0${parts[0]}" } else { parts[0].clone() })?
+    if parts.len() == 1 { return top }
+    top / std.num.parse_f64(parts[1])?
+}
+
+/// Trims a beat count to at most three decimals for messages.
+priv fn beats_text(beats: f64) -> str {
+    let text = "${std.f64.round(beats * 1000.0) / 1000.0}"
+    if text.ends_with(".0") { text[..text.len() - 2].clone() } else { text }
+}
+
+/// The midi number of a named pitch, such as `F#5` or `Bb2`. Middle C is `C4`, or 60.
+priv fn pitch(name: str, bar: u64) -> i32 fails { BadScore } {
+    let (class, used) = pitch_class(name) ?? (0, 0)
+    let zero: i32 = '0'
+    let octave: i32 = if used > 0 && name.len() == used + 1 { name.byte(used).to_i32() - zero } else { -1 }
+    if octave < 0 || octave > 9 {
+        fail BadScore { message: "melody bar $bar: $name isn't a pitch. Write a letter, an optional # or b, then an octave, such as F#5" }
+    }
+    let midi = class + 12 * (octave + 1)
+    if midi < LOWEST || midi > HIGHEST {
+        fail BadScore { message: "melody bar $bar: $name is outside the playable range, A0 to C8" }
+    }
+    midi
+}
+
+/// The pitch class at the start of `text`, and how many bytes name it. Flats below C and sharps above B
+/// stay outside 0 to 11, so `Cb5` is one step below `C5`.
+priv fn pitch_class(text: str) -> Option<(i32, u64)> {
+    if text.is_empty() { return .None }
+    let natural: i32 = match text.byte(0) {
+        'C' => 0
+        'D' => 2
+        'E' => 4
+        'F' => 5
+        'G' => 7
+        'A' => 9
+        'B' => 11
+        _ => return .None
+    }
+    if text.len() > 1 && text.byte(1) == '#' { return .Some((natural + 1, 2)) }
+    if text.len() > 1 && text.byte(1) == 'b' { return .Some((natural - 1, 2)) }
+    .Some((natural, 1))
+}

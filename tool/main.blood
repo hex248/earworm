@@ -1,0 +1,135 @@
+namespace earworm.tool
+
+/// Composes and renders music for games and sites. A piece is a Blood package, named by its namespace.
+@derive(cli.Command)
+@cli.Command(name: "earworm")
+pub enum Command {
+    @cli.Command(help: "Build a piece, then write its full mix and each layer as WAV files")
+    Render {
+        @cli.Command(positional: true, help: "The piece, such as quarry")
+        piece: str
+        @cli.Command(short: "o", help: "Folder for the WAV files", default: "out")
+        out: str
+        @cli.Command(help: "Samples folder. Defaults to EARWORM_SAMPLES, then ~/.local/share/earworm/samples")
+        samples: Option<str>
+        @cli.Command(help: "Print the report as JSON")
+        json: bool
+    }
+    @cli.Command(help: "Build a piece, then list its parts, instruments and length")
+    Info {
+        @cli.Command(positional: true, help: "The piece, such as quarry")
+        piece: str
+        @cli.Command(help: "Print as JSON")
+        json: bool
+    }
+    @cli.Command(help: "Measure WAV files: loudness, peak, balance, stereo, clicks and the loop join")
+    Analysis {
+        @cli.Command(positional: true, help: "WAV files")
+        files: Vec<str>
+        @cli.Command(help: "Print as JSON, one line per file")
+        json: bool
+    }
+    @cli.Command(help: "Download the recorded instruments, about 400 MB. Files already there are kept")
+    Samples {
+        @cli.Command(help: "Samples folder. Defaults to EARWORM_SAMPLES, then ~/.local/share/earworm/samples")
+        samples: Option<str>
+    }
+}
+
+pub struct Refused { message: str }
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process } {
+    try {
+        match cli.parse<Command>(std.os.args())? {
+            .Render { piece, out, samples, json } => {
+                let args: Vec<str> = ["render", "--out", out.clone(), "--samples", earworm.samples_folder(samples)]
+                run_piece(piece, args, json)?
+            }
+            .Info { piece, json } => run_piece(piece, ["info"], json)?
+            .Analysis { files, json } => measure(files, json)?
+            .Samples { samples } => download(earworm.samples_folder(samples))?
+        }
+        0
+    } catch {
+        Refused { message } => complain(message)
+        std.sys.IoError { .. } => complain("a file couldn't be read or written, or blood isn't installed")
+        u => cli.report(u)
+    }
+}
+
+priv fn complain(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("error: ${message.trim()}")
+    1
+}
+
+/// Builds a piece with `blood`, then passes `args` to it.
+priv fn run_piece(piece: str, args: Vec<str>, json: bool)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Process }
+    fails { Refused, std.sys.IoError }
+{
+    std.sys.Fs.make_dir_all("build")?
+    let _ = call("blood", ["build", "$piece.main", "-o", "build/$piece"])?
+    let all = args.clone()
+    if json { all.push("--json") }
+    std.sys.Stdio.write_out(call("build/$piece", all)?)?
+}
+
+/// Runs a program and gives back what it printed, or fails with its complaint.
+priv fn call(program: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Refused, std.sys.IoError } {
+    let command = std.sys.command(program)
+    command.args = args.clone()
+    try { std.sys.Process.run(command)?.stdout } catch {
+        std.sys.Nonzero { output } => {
+            let said = if output.stderr.trim().is_empty() { output.stdout.clone() } else { output.stderr.clone() }
+            fail Refused { message: said.replace("error: ", "") }
+        }
+        _ => ?
+    }
+}
+
+priv fn measure(files: Vec<str>, json: bool) needs { std.sys.Fs, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+    if files.is_empty() { fail Refused { message: "name at least one WAV file" } }
+    for file in files {
+        let buf = try { audio.decode_wav(std.sys.Fs.read(file)?)? } catch {
+            audio.Error { detail } => fail Refused { message: "$file: $detail" }
+            _ => ?
+        }
+        let a = earworm.analyse(file, buf)
+        std.sys.Stdio.write_out(if json { "${std.json.encode(a)}\n" } else { a.text() })?
+    }
+}
+
+/// Files fetched at once.
+priv const BATCH: u64 = 8
+
+/// Fetches every missing recording and checks it against its hash before keeping it.
+priv fn download(folder: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Refused, std.sys.IoError } {
+    let missing: Vec<u64> = []
+    for i in 0..earworm.RECORDINGS.len() {
+        if !std.sys.Fs.exists("$folder/${earworm.RECORDINGS[i].file}")? { missing.push(i) }
+    }
+    std.sys.Stdio.eprintln("${missing.len()} of ${earworm.RECORDINGS.len()} recordings to download into $folder")
+    let from: u64 = 0
+    while from < missing.len() {
+        let batch = missing.slice(from, std.num.min(from + BATCH, missing.len()))
+        let commands: Vec<std.sys.Command> = []
+        for i in batch {
+            let file = "$folder/${earworm.RECORDINGS[i].file}"
+            std.sys.Fs.make_dir_all(std.path.parent(file) ?? ".")?
+            let c = std.sys.command("curl")
+            c.args = ["-fsSL", "--retry", "3", "-o", "$file.part", earworm.RECORDINGS[i].url()]
+            commands.push(move c)
+        }
+        let _ = std.sys.run_batch(commands, BATCH)?
+        for i in batch {
+            let file = "$folder/${earworm.RECORDINGS[i].file}"
+            if !std.sys.Fs.exists("$file.part")? { fail Refused { message: "couldn't download ${earworm.RECORDINGS[i].url()}" } }
+            if earworm.git_hash(std.sys.Fs.read("$file.part")?) != earworm.RECORDINGS[i].hash {
+                fail Refused { message: "${earworm.RECORDINGS[i].url()} arrived damaged. Run this again" }
+            }
+            std.sys.Fs.rename("$file.part", file)?
+        }
+        from += BATCH
+        std.sys.Stdio.eprintln("${std.num.min(from, missing.len())} of ${missing.len()}")
+    }
+}

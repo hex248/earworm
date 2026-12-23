@@ -1,0 +1,10 @@
+/// Measures the sample library and writes `engine/catalogue.blood`.
+Package {
+    name: "catalogue"
+    entry: "catalogue.main"
+    caps: [.Fs, .Env, .Stdio, .Scheduler]
+    deps: [
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+        Dep { name: "earworm", source: .Path { path: "../../engine" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }
+    ]
+}

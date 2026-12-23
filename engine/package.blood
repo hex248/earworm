@@ -1,0 +1,6 @@
+/// `earworm`: notation, harmony, performance and rendering for pieces of music.
+Package {
+    name: "earworm"
+    caps: [.Fs, .Env, .Stdio, .Scheduler]
+    deps: [Dep { name: "audio", source: .Blood, caps: [.Fs] }]
+}

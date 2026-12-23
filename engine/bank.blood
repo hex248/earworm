@@ -1,0 +1,104 @@
+namespace earworm
+
+pub const RATE: u32 = 44100
+priv const RATE_F: f64 = 44100.0
+
+/// A note may be bent at most this far from the nearest recording. Beyond it, an instrument stops
+/// sounding like itself.
+priv const FURTHEST: f64 = 12.0
+
+/// The start of one recording, levelled, from its attack.
+pub struct Clip {
+    /// Stereo, interleaved. Holds only as much as a piece plays.
+    samples: Vec<f32>
+    /// How long the whole recording is, so notes that outlast it can fade.
+    frames: u64
+}
+
+/// The recordings a piece plays, indexed like `RECORDINGS`. The rest are empty.
+pub struct Bank { clips: Vec<Clip> }
+
+/// How much of one recording a piece plays.
+@derive(Copy)
+pub struct Use {
+    recording: u64
+    frames: u64
+}
+
+/// Every recording a piece plays, and how much of each. Fails if an instrument can't reach a note.
+pub fn Piece.uses(p: Piece) -> Vec<Use> fails { BadScore } {
+    let longest: Vec<u64> = Vec.filled(RECORDINGS.len(), 0)
+    for part in p.parts {
+        for e in part.events {
+            if e.instrument is .Chip { .. } { continue }
+            let at = nearest(e.instrument, e.midi)
+            let gap = (RECORDINGS[at].midi - e.midi.to_f64()).abs()
+            if gap > FURTHEST {
+                let beat = std.f64.floor(p.time.beats(e.at) + 0.5)
+                let bar = (beat / p.time.meter).to_u64() + 1
+                fail BadScore { message: "part ${part.name}, bar $bar: ${e.instrument.name()} can't reach midi ${e.midi}" }
+            }
+            let frames = ((e.length + e.touch.release) * RATE_F * bend(at, e.midi)).to_u64() + 2
+            longest[at] = std.num.max(longest[at], frames)
+        }
+    }
+    [Use { recording: i, frames: longest[i] } for i in 0..longest.len() if longest[i] > 0]
+}
+
+/// The recording closest in pitch.
+priv fn nearest(instrument: Instrument, midi: i32) -> u64 {
+    let best: u64 = 0
+    let gap = std.f64.INFINITY
+    for i in 0..RECORDINGS.len() {
+        if RECORDINGS[i].instrument != instrument { continue }
+        let d = (RECORDINGS[i].midi - midi.to_f64()).abs()
+        if d < gap {
+            gap = d
+            best = i
+        }
+    }
+    best
+}
+
+/// How fast to play a recording so it sounds at `midi`.
+priv fn bend(recording: u64, midi: i32) -> f64 {
+    std.f64.exp2((midi.to_f64() - RECORDINGS[recording].midi) / 12.0)
+}
+
+/// Reads the recordings a piece plays from the samples folder.
+pub fn Bank.load(folder: str, uses: Vec<Use>) -> Bank
+    needs { std.sys.Fs, std.tasks.Tasks }
+    fails { BadScore }
+{
+    let files: Vec<Vec<u8>> = []
+    for u in uses {
+        let file = RECORDINGS[u.recording].file.clone()
+        files.push(try { std.sys.Fs.read("$folder/$file")? } catch {
+            std.sys.IoError { .. } => fail BadScore { message: "couldn't read the recording $folder/$file. Run earworm samples to download any that are missing" }
+        })
+    }
+    let places = [i for i in 0..uses.len()]
+    let read = std.tasks.par_map(places) { i => cut(files[i], uses[i]) }
+    let clips: Vec<Clip> = []
+    for _ in 0..RECORDINGS.len() { clips.push(Clip { samples: [], frames: 0 }) }
+    for i in 0..uses.len() {
+        if read[i].frames == 0 {
+            fail BadScore { message: "$folder/${RECORDINGS[uses[i].recording].file} isn't a WAV file earworm can read" }
+        }
+        std.mem.swap(mut clips[uses[i].recording], mut read[i])
+    }
+    Bank { clips }
+}
+
+/// Decodes one recording and keeps the part a piece plays. An unreadable file gives an empty clip.
+priv fn cut(bytes: [u8], use_: Use) -> Clip {
+    let whole = try { audio.decode_wav(bytes)? } catch { audio.Error { .. } => audio.Buffer.silent(RATE, 0) }
+    let start = RECORDINGS[use_.recording].start
+    if whole.frames() <= start { return Clip { samples: [], frames: 0 } }
+    let frames = whole.frames() - start
+    let gain = RECORDINGS[use_.recording].gain
+    let kept = std.num.min(frames, use_.frames)
+    let samples: Vec<f32> = Vec.with_capacity(kept * 2)
+    for i in (start * 2)..((start + kept) * 2) { samples.push((whole.samples[i].to_f64() * gain).to_f32()) }
+    Clip { samples, frames }
+}

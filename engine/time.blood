@@ -1,0 +1,32 @@
+namespace earworm
+
+/// The clock a piece runs on. One beat is whatever `meter` counts: crotchets in 4/4, quavers in 6/8.
+@derive(Copy)
+pub struct Time {
+    bpm: f64
+    /// Beats in a bar.
+    meter: f64 = 4.0
+    bars: u64
+}
+
+pub fn Time.seconds(t: Time, beats: f64) -> f64 { beats * 60.0 / t.bpm }
+
+/// How many beats fit in `seconds`, for notes that ring for a fixed time.
+pub fn Time.beats(t: Time, seconds: f64) -> f64 { seconds * t.bpm / 60.0 }
+
+pub fn Time.length(t: Time) -> f64 { t.meter * t.bars.to_f64() }
+
+/// Samples in one pass of the loop.
+pub fn Time.frames(t: Time) -> u64 { std.f64.round(t.seconds(t.length()) * RATE_F).to_u64() }
+
+/// The first beat of a bar, counting from bar 1.
+pub fn Time.bar(t: Time, number: u64) -> f64 { (number.to_f64() - 1.0) * t.meter }
+
+/// Louder towards the middle of each four-bar phrase, with a small lean on strong beats.
+pub fn Time.swell(t: Time, beat: f64) -> f64 {
+    let phrase = t.meter * 4.0
+    let arch = std.f64.sin(std.f64.PI * std.f64.rem_euclid(beat, phrase) / phrase)
+    let place = std.f64.rem_euclid(beat, t.meter)
+    let lean = if place == 0.0 { 0.08 } else if place == 2.0 && t.meter == 4.0 { 0.03 } else { 0.0 }
+    0.72 + 0.16 * arch + lean
+}

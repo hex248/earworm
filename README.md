@@ -1,6 +1,8 @@
 > This tool was created entirely with Claude Opus 5.6 and has not been reviewed by a human.
 
-# earworm
+<img src="showcase/web/public/favicon.png" width="128" alt="A pink clay worm's head, wearing headphones" />
+
+# [earworm](https://earworm.oliverbryan.com)
 
 Compose looping music for games and sites as code. Built for agents, easy for humans to tweak.
 
@@ -56,7 +58,7 @@ Give your agent [`skills/earworm/SKILL.md`](skills/earworm/SKILL.md). It covers 
 
 ## Showcase
 
-[`showcase/`](showcase) is a web page where a clay worm plays the pieces, rendered in your browser by the same Blood engine. You can fade each layer and change the tempo, key and room.
+[`showcase/`](showcase) is the source of [earworm.oliverbryan.com](https://earworm.oliverbryan.com), where a clay worm plays the pieces, rendered in your browser by the same Blood engine. You can fade each layer and change the tempo, key and room.
 
 ```sh
 showcase/fetch.sh        # download the built music, or make it with showcase/build.sh

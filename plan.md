@@ -11,8 +11,8 @@ A tool for agents to compose and render music for games and sites. Pieces are Bl
 | Output | Seamless loops and layers. WAV always, MP3 through ffmpeg when installed, and a manifest of loop points and layers |
 | Checks | Broken bars and impossible notes are errors. Everything else is reported as a measurement, without judgement |
 | Composing advice | In the agent guide, adapted from creative-web-guide's `games/sampled-music.md` |
-| Showcase | Blood UI (`ui.web`) for controls, with a separate three.js scene of a worm mascot |
-| Showcase controls | Layers on and off, plus the settings each piece exposes |
+| Showcase | A three.js scene of a worm mascot with HTML buttons, and each piece's source further down the page |
+| Showcase controls | Layers on and off, plus tempo, key and room |
 | Showcase samples | A small compressed pack per piece, holding only the recordings it plays |
 | Audience | Public and open source, like murmur |
 | Order | The showcase starts after the quarry theme's sound is approved |
@@ -92,16 +92,16 @@ You approved the boss piece by ear.
 
 ## Milestone 3: showcase
 
-16. [ ] **WASM renderer:** runs in a worker, takes settings and a sample pack, and returns layers.
-17. [ ] **Sample packs:** find the recordings a piece uses across its allowed settings, then compress them.
-18. [ ] **Player:** layers switch instantly by fading. Changed settings render again in the background, then crossfade in.
-19. [ ] **Worm drafts:** three or four designs to choose from.
-20. [ ] **Page:** Blood UI controls and the three.js scene, reading the same playback state.
+16. [x] **WASM renderer:** runs in workers and returns layers. Level and timing match the native render.
+17. [x] **Sample packs:** the recordings each piece uses, trimmed and compressed to 2.6 to 7 MB. Each pack covers every key and tempo the page offers.
+18. [x] **Player:** a piece starts at once from an MP3 of its full mix, because rendering takes 2 to 5 seconds. The layers render meanwhile and swap in. Layers switch instantly by fading. Changing the tempo, key or room renders again in the background, then crossfades in at the same beat.
+19. [x] **References and style scene:** lamplit clay. See `showcase/DESIGN.md`.
+20. [x] **Worm drafts:** four drawn up, and two combined into the final one.
+21. [x] **Page:** HTML buttons over the scene, and the piece's own source below it.
 
 ## Risks
 
 - **Blood is pre-alpha** and breaks between versions. Pin the compiler and upgrade on purpose.
-- **`ui.web` is untested here.** Before designing the page, prove that it can sit beside a three.js canvas.
 - **Blood's tasks can't be built for WASM** in 0.0.19. The showcase calls `Part.stem` and `Piece.mix` itself, with parts in separate workers. Each quarry part takes 1.3 s or less in WASM.
 - **No agent can hear the result.** Measurements catch faults, but the listening rounds decide whether it's good.
 - **The name hasn't been checked** for existing projects.

@@ -125,6 +125,12 @@ pub fn Instrument.recorded(i: Instrument) -> bool {
     !(i is .Chip { .. } | .Kick | .Boom { .. } | .Snare | .Hat { .. } | .Growl { .. } | .Braam { .. } | .Guitar { .. } | .Choir { .. })
 }
 
+/// Whether its midi note is a pitch. For the rest it picks a sound or tunes a drum, so it stays put when a
+/// piece changes key.
+pub fn Instrument.pitched(i: Instrument) -> bool {
+    !(i is .Crash | .Cymbal | .CymbalSwell | .Shaker | .Anvil | .BrakeDrum | .GiantDrum | .BassDrum | .Toms | .Gong | .SnareDrum | .SnareRoll | .Woodblock | .Claves | .Cowbell | .Triangle | .Tambourine | .Sleighbells | .Slapstick | .Vibraslap | .Guiro | .Ratchet | .Flexatone | .WindChimes | .Kick | .Boom { .. } | .Snare | .Hat { .. })
+}
+
 /// The lowest and highest midi notes a synthesised instrument can play.
 priv fn synth_range(i: Instrument) -> (i32, i32) {
     match i {

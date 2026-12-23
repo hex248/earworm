@@ -1,0 +1,11 @@
+/// Gathers the recordings each showcase piece plays into one file, trimmed to what is heard.
+Package {
+    name: "showcase.pack"
+    entry: "showcase.pack.main"
+    caps: [.Fs, .Env, .Stdio, .Scheduler]
+    deps: [
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+        Dep { name: "earworm", source: .Path { path: "../../engine" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }
+        Dep { name: "showcase.render", source: .Path { path: "../render" }, caps: [.Fs, .Env, .Stdio, .Scheduler], allow_ffi: true }
+    ]
+}

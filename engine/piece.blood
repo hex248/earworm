@@ -66,6 +66,8 @@ pub struct Part {
     name: str
     layer: str
     reverb: f64
+    /// The size of its hall. `Piece.adjust` changes it.
+    room: f64
     drive: f64
     lufs: f64
     loose: f64
@@ -79,6 +81,7 @@ pub fn Part.new(name: str, time: Time, options: PartOptions = PartOptions {}) ->
         name: name.clone()
         layer: if options.layer.is_empty() { name.clone() } else { options.layer.clone() }
         reverb: options.reverb
+        room: 1.0
         drive: options.drive
         lufs: options.lufs
         loose: options.loose
@@ -161,6 +164,35 @@ pub fn Piece.new(name: str, time: Time, master: Master = Master {}) -> Piece {
 }
 
 pub fn Piece.add(mut p: Piece, move part: Part) { p.parts.push(move part) }
+
+/// Changes to a whole piece. The defaults change nothing.
+@derive(Copy)
+pub struct Change {
+    /// Times the piece's own tempo.
+    tempo: f64 = 1.0
+    /// Semitones to move every pitched note. Drums stay where they are.
+    up: i32 = 0
+    /// Times the size of the hall. A bigger one rings for longer and is easier to hear.
+    room: f64 = 1.0
+}
+
+/// Changes a finished piece's tempo, key or hall. Call it after adding every part.
+pub fn Piece.adjust(mut p: Piece, change: Change = Change {}) {
+    p.time.bpm = p.time.bpm * change.tempo
+    for part in mut p.parts {
+        part.time.bpm = part.time.bpm * change.tempo
+        part.room = part.room * change.room
+        for e in mut part.events {
+            if change.tempo != 1.0 {
+                // slow attacks still need their full head start
+                e.at = std.f64.max(0.0, (e.at + e.touch.early) / change.tempo - e.touch.early)
+                e.length = e.length / change.tempo
+            }
+            if e.instrument.pitched() { e.midi += change.up }
+        }
+    }
+    move_study(mut p.study, change.up)
+}
 
 /// Seconds before the piece repeats.
 pub fn Piece.loop_seconds(p: Piece) -> f64 { p.time.seconds(p.time.length()) }

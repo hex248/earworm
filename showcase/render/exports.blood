@@ -1,0 +1,110 @@
+namespace showcase.render
+
+/// One open piece. Workers each open their own: some play parts, and one mixes what they send back.
+priv struct Open {
+    piece: earworm.Piece
+    bank: earworm.Bank
+    stems: Vec<earworm.Stem>
+    layers: Vec<earworm.Layer>
+}
+
+/// What the page needs to know before it can render.
+@derive(std.Json)
+priv struct About {
+    frames: u64
+    seconds: f64
+    parts: Vec<str>
+    layers: Vec<str>
+    /// The recordings it plays, and how much of each.
+    uses: Vec<Used>
+}
+
+@derive(std.Json)
+priv struct Used { recording: u64, frames: u64 }
+
+/// Zero if the piece can't be opened.
+@export("piece_open")
+pub fn piece_open(at: u32, tempo: f64, up: i32, room: f64) -> u64 {
+    try {
+        let clips: Vec<earworm.Clip> = []
+        for _ in 0..earworm.RECORDINGS.len() { clips.push(earworm.Clip { samples: [], frames: 0 }) }
+        let chosen = piece(at.to_u64())?
+        chosen.adjust(tempo: tempo, up: up, room: room)
+        std.hot.box_new<Open>(Open { piece: chosen, bank: earworm.Bank { clips }, stems: [], layers: [] })
+    } catch { earworm.BadScore { .. } => 0 }
+}
+
+@export("piece_close")
+pub fn piece_close(handle: u64) -> bool { std.hot.try_box_drop<Open>(handle) }
+
+/// Writes JSON into `out` and returns its length, which may be more than fits.
+@export("piece_about")
+pub fn piece_about(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(o) = std.hot.try_box_take<Open>(handle) else { return 0 }
+    defer { std.hot.box_put<Open>(handle, move o) }
+    let uses = try { o.piece.uses()? } catch { earworm.BadScore { .. } => return 0 }
+    let about = About {
+        frames: o.piece.time.frames()
+        seconds: o.piece.loop_seconds()
+        parts: [p.name.clone() for p in o.piece.parts]
+        layers: o.piece.layers()
+        uses: [Used { recording: u.recording, frames: u.frames } for u in uses]
+    }
+    let text = std.json.encode(about)
+    let bytes = std.bytes.of_str(text)
+    for i in 0..std.num.min(bytes.len(), out.len()) { out[i] = bytes[i] }
+    bytes.len().to_u32()
+}
+
+/// Gives the piece one recording from its pack. `frames` is how long the whole recording is.
+@export("piece_clip")
+pub fn piece_clip(handle: u64, recording: u32, frames: u32, samples: [f32]) -> bool {
+    let .Some(o) = std.hot.try_box_take<Open>(handle) else { return false }
+    defer { std.hot.box_put<Open>(handle, move o) }
+    let at = recording.to_u64()
+    if at >= o.bank.clips.len() { return false }
+    o.bank.clips[at] = earworm.Clip { samples: samples.to_vec(), frames: frames.to_u64() }
+    true
+}
+
+/// Plays one part into `out` and returns its loudness.
+@export("piece_play")
+pub fn piece_play(handle: u64, part: u32, mut out: [f32]) -> f64 {
+    let .Some(o) = std.hot.try_box_take<Open>(handle) else { return -200.0 }
+    defer { std.hot.box_put<Open>(handle, move o) }
+    let stem = o.piece.parts[part.to_u64()].stem(o.bank)
+    copy(stem.audio.samples, mut out)
+    stem.lufs
+}
+
+/// Takes a part another worker played. Parts must arrive in order.
+@export("piece_take")
+pub fn piece_take(handle: u64, lufs: f64, samples: [f32]) {
+    let .Some(o) = std.hot.try_box_take<Open>(handle) else { return }
+    defer { std.hot.box_put<Open>(handle, move o) }
+    o.stems.push(earworm.Stem { audio: audio.Buffer { sample_rate: earworm.RATE, samples: samples.to_vec() }, lufs })
+}
+
+@export("piece_mix")
+pub fn piece_mix(handle: u64) -> bool {
+    let .Some(o) = std.hot.try_box_take<Open>(handle) else { return false }
+    defer { std.hot.box_put<Open>(handle, move o) }
+    let stems: Vec<earworm.Stem> = []
+    std.mem.swap(mut stems, mut o.stems)
+    try {
+        let done = o.piece.mix(stems)?
+        o.layers = done.layers
+        true
+    } catch { earworm.BadScore { .. } => false }
+}
+
+@export("piece_layer")
+pub fn piece_layer(handle: u64, layer: u32, mut out: [f32]) {
+    let .Some(o) = std.hot.try_box_take<Open>(handle) else { return }
+    defer { std.hot.box_put<Open>(handle, move o) }
+    copy(o.layers[layer.to_u64()].audio.samples, mut out)
+}
+
+priv fn copy(from: [f32], mut to: [f32]) {
+    for i in 0..std.num.min(from.len(), to.len()) { to[i] = from[i] }
+}

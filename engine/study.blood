@@ -50,6 +50,18 @@ pub fn key(text: str) -> Key fails { BadScore } {
     fail BadScore { message: "$text isn't a key. Write a note, then one of: $known" }
 }
 
+/// Moves the key, the chords and the tunes by some semitones.
+priv fn move_study(mut s: Study, up: i32) {
+    if s.key is .Some(k) { s.key = .Some(Key { root: ((k.root + up) % 12 + 12) % 12, steps: k.steps }) }
+    for c in mut s.chords {
+        c.bass += up
+        for v in mut c.voices { v += up }
+    }
+    for t in mut s.tunes {
+        for n in mut t.notes { n.midi += up }
+    }
+}
+
 /// Lets `earworm info` measure tunes against this key.
 pub fn Piece.in_key(mut p: Piece, key: Key) { p.study.key = .Some(key) }
 

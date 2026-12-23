@@ -99,3 +99,26 @@ test "repeated notes take turns between two takes" {
     assert a != b && RECORDINGS[a].take == 0 && RECORDINGS[b].take == 1
     assert nearest(.Flute, 72, 1) == nearest(.Flute, 72, 0)
 }
+
+test "a change with the defaults leaves a piece alone" {
+    provide { std.tasks.PoolTasks } {
+        let (piece, same) = (bleeps()?, bleeps()?)
+        same.adjust()
+        assert same.render(no_recordings())?.full.samples == piece.render(no_recordings())?.full.samples
+    }
+}
+
+test "a piece can change tempo, key and hall" {
+    let piece = bleeps()?
+    let part = Part.new("kick", SHORT)
+    part.play(.Kick, Note { beat: 2.0, beats: 1.0, midi: 31 }, 0.8)
+    piece.add(part)
+    piece.adjust(tempo: 2.0, up: -3, room: 1.5)
+    assert piece.time.frames() == 44100
+    assert piece.parts[0].events[1].midi == 73
+    assert (piece.parts[0].events[1].at - 0.25).abs() < 0.01
+    assert (piece.parts[0].events[1].length - 0.25).abs() < 0.0001
+    assert piece.parts[0].room == 1.5
+    // a drum keeps its tuning
+    assert piece.parts[2].events[0].midi == 31
+}

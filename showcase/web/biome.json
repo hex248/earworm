@@ -1,0 +1,17 @@
+{
+  "files": {
+    "includes": ["src/**", "scripts/**", "*.ts", "*.json", "*.html"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 110
+  },
+  "linter": {
+    "rules": {
+      "style": {
+        "noDescendingSpecificity": "off"
+      }
+    }
+  }
+}

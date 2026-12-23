@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>earworm</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body>
+    <h1 class="unseen">earworm</h1>
+    <main>
+      <section id="set" aria-label="Player">
+        <canvas aria-hidden="true"></canvas>
+        <div id="controls">
+          <fieldset id="pieces" aria-label="Pieces"></fieldset>
+          <fieldset id="layers" aria-label="Layers"></fieldset>
+          <fieldset id="settings" aria-label="Settings"></fieldset>
+          <p id="status" role="status"></p>
+          <a href="#code">See the code</a>
+        </div>
+      </section>
+      <section id="code" aria-labelledby="code-title">
+        <h2 id="code-title">Code</h2>
+        <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard needs it to scroll long lines sideways -->
+        <pre tabindex="0"><code></code></pre>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

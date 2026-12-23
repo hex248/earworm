@@ -2,3 +2,6 @@
 build/
 out/
 /export/
+/showcase/refs/
+node_modules/
+/showcase/shots/

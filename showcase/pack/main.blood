@@ -1,0 +1,89 @@
+/// Writes `OUT/PIECE.wav` and `OUT/PIECE.json` for every piece in the showcase.
+///
+///     pack OUT
+namespace showcase.pack
+
+/// Silence between recordings, so compression can't smear one into the next.
+priv const GAP: u64 = 2205
+
+/// The first recording starts this many frames after the marker.
+priv const LEAD: u64 = 4410
+
+/// Compressed audio starts late by an amount that depends on the decoder. The page finds this one loud
+/// frame to learn how late.
+priv const MARKER: f32 = 0.9
+
+@derive(std.Json)
+priv struct Packed {
+    recording: u64
+    /// Frames after the marker.
+    at: u64
+    /// Frames kept.
+    kept: u64
+    /// Frames in the whole recording, which can be longer.
+    frames: u64
+    /// Multiply by this to undo the levelling, which keeps quiet recordings clear of compression noise.
+    gain: f64
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() != 1 {
+        std.sys.Stdio.eprintln("usage: pack OUT")
+        return 2
+    }
+    provide { std.tasks.PoolTasks } {
+        try {
+            for i in 0..showcase.render.NAMES.len() { pack(i, args[0])? }
+            0
+        } catch {
+            earworm.BadScore { message } => complain(message)
+            audio.Error { detail } => complain(detail)
+            std.sys.IoError { .. } => complain("couldn't write to ${args[0]}")
+        }
+    }
+}
+
+priv fn complain(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("error: $message")
+    1
+}
+
+/// Every recording a piece needs in any key the page offers, for as long as its slowest tempo needs it.
+priv fn every_use(at: u64) -> Vec<earworm.Use> fails { earworm.BadScore } {
+    let longest: Vec<u64> = Vec.filled(earworm.RECORDINGS.len(), 0)
+    for up in showcase.render.LOWEST..(showcase.render.HIGHEST + 1) {
+        for tempo in [showcase.render.SLOWEST, 1.0] {
+            let piece = showcase.render.piece(at)?
+            piece.adjust(tempo: tempo, up: up)
+            for u in piece.uses()? { longest[u.recording] = std.num.max(longest[u.recording], u.frames) }
+        }
+    }
+    [earworm.Use { recording: i, frames: longest[i] } for i in 0..longest.len() if longest[i] > 0]
+}
+
+priv fn pack(at: u64, out: str)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks }
+    fails { earworm.BadScore, audio.Error, std.sys.IoError }
+{
+    let name = showcase.render.NAMES[at]
+    let uses = every_use(at)?
+    let bank = earworm.Bank.load(earworm.samples_folder(.None), uses)?
+    let samples: Vec<f32> = [MARKER, MARKER]
+    for _ in 0..(LEAD * 2 - 2) { samples.push(0.0) }
+    let packed: Vec<Packed> = []
+    for u in uses {
+        let clip = bank.clips[u.recording]
+        let peak: f32 = 0.000001
+        for x in clip.samples { if x.abs() > peak { peak = x.abs() } }
+        let level = 0.7 / peak.to_f64()
+        packed.push(Packed { recording: u.recording, at: samples.len() / 2, kept: clip.samples.len() / 2, frames: clip.frames, gain: 1.0 / level })
+        for x in clip.samples { samples.push((x.to_f64() * level).to_f32()) }
+        for _ in 0..(GAP * 2) { samples.push(0.0) }
+    }
+    let seconds = samples.len() / 88200
+    std.sys.Fs.make_dir_all(out)?
+    audio.write_wav("$out/$name.wav", audio.Buffer { sample_rate: earworm.RATE, samples })?
+    std.sys.write_text("$out/$name.json", "${std.json.encode(packed)}\n")?
+    std.sys.Stdio.write_out("$name: ${packed.len()} recordings, $seconds s\n")?
+}

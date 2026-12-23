@@ -1,0 +1,14 @@
+/// Renders the showcase's pieces in the browser, one part at a time, from packs of recordings.
+Package {
+    name: "showcase.render"
+    caps: [.Fs, .Env, .Stdio, .Scheduler]
+    deps: [
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+        Dep { name: "earworm", source: .Path { path: "../../engine" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }
+        Dep { name: "quarry", source: .Path { path: "../../pieces/quarry" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }
+        Dep { name: "anvil_widow", source: .Path { path: "../../pieces/anvil_widow" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }
+        Dep { name: "lantern_ferry", source: .Path { path: "../../pieces/lantern_ferry" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }
+        Dep { name: "two_burglars_one_ladder", source: .Path { path: "../../pieces/two_burglars_one_ladder" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }
+    ]
+    ffi: Ffi { symbols: ["piece_*"] }
+}

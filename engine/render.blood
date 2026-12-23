@@ -125,7 +125,7 @@ pub fn Part.stem(part: Part, bank: Bank) -> Stem {
     let long = audio.Buffer.silent(RATE, frames + TAIL_SECONDS * RATE.to_u64())
     for e in part.events { perform(mut long.samples, e, bank) }
     if part.drive > 0.0 { crunch(mut long.samples, part.drive) }
-    hall(mut long.samples, part.reverb)
+    hall(mut long.samples, part.reverb * std.f64.sqrt(part.room), part.room)
     let folded = fold(long, frames)
     let lufs = audio.measure_lufs(folded.samples, RATE).integrated_lufs.to_f64()
     Stem { audio: folded, lufs }

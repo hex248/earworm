@@ -1,0 +1,20 @@
+namespace showcase.render
+
+/// The pieces in the showcase, in the order the page lists them.
+pub const NAMES: [str; 4] = ["quarry", "anvil_widow", "lantern_ferry", "two_burglars_one_ladder"]
+
+/// What the page lets a visitor choose. The packs hold every recording these need, and `settings.ts` lists the
+/// same values.
+pub const SLOWEST: f64 = 0.75
+pub const LOWEST: i32 = -5
+pub const HIGHEST: i32 = 6
+
+pub fn piece(at: u64) -> earworm.Piece fails { earworm.BadScore } {
+    match at {
+        0 => quarry.piece()?
+        1 => anvil_widow.piece()?
+        2 => lantern_ferry.piece()?
+        3 => two_burglars_one_ladder.piece()?
+        _ => fail earworm.BadScore { message: "there's no piece $at" }
+    }
+}

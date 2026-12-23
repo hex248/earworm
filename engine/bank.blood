@@ -55,9 +55,11 @@ pub fn Piece.uses(p: Piece) -> Vec<Use> fails { BadScore } {
 priv fn nearest(instrument: Instrument, midi: i32, take: u64) -> u64 {
     let best: u64 = 0
     let gap = std.f64.INFINITY
-    for i in 0..RECORDINGS.len() {
-        if RECORDINGS[i].instrument != instrument || RECORDINGS[i].take != take { continue }
-        let d = (RECORDINGS[i].midi - midi.to_f64()).abs()
+    // indexing a constant copies all of it, so name it once
+    let all = RECORDINGS
+    for i in 0..all.len() {
+        if all[i].instrument != instrument || all[i].take != take { continue }
+        let d = (all[i].midi - midi.to_f64()).abs()
         if d < gap {
             gap = d
             best = i

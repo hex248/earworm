@@ -1,0 +1,166 @@
+namespace earworm
+
+/// What a piece says about itself, so its tunes can be measured. None of it changes the sound.
+pub struct Study {
+    key: Option<Key> = .None
+    chords: Vec<Chord> = []
+    tunes: Vec<Tune> = []
+}
+
+pub struct Tune {
+    name: str
+    notes: Vec<Note>
+}
+
+@derive(Copy)
+pub struct Key {
+    root: i32
+    /// Which of the twelve notes above the root belong.
+    steps: [bool; 12]
+}
+
+priv struct Mode { name: str, notes: str }
+/// Semitones above the root, in hexadecimal.
+priv const MODES: [Mode; 10] = [
+    Mode { name: "major", notes: "024579b" }
+    Mode { name: "minor", notes: "023578a" }
+    Mode { name: "harmonic minor", notes: "023578b" }
+    Mode { name: "dorian", notes: "023579a" }
+    Mode { name: "phrygian", notes: "013578a" }
+    Mode { name: "phrygian dominant", notes: "014578a" }
+    Mode { name: "lydian", notes: "024679b" }
+    Mode { name: "mixolydian", notes: "024579a" }
+    Mode { name: "locrian", notes: "013568a" }
+    Mode { name: "diminished", notes: "0134679a" }
+]
+
+/// Reads a key such as `"D major"` or `"F# harmonic minor"`.
+pub fn key(text: str) -> Key fails { BadScore } {
+    let (root, used) = pitch_class(text) ?? (0, 0)
+    if used > 0 {
+        let wanted = text[used..].trim()
+        for m in MODES {
+            if m.name != wanted { continue }
+            let steps: [bool; 12] = [false; 12]
+            for i in 0..m.notes.len() { steps[(std.enc.hex_nibble(m.notes.byte(i)) ?? 0).to_u64()] = true }
+            return Key { root, steps }
+        }
+    }
+    let known = std.text.join([m.name.clone() for m in MODES], ", ")
+    fail BadScore { message: "$text isn't a key. Write a note, then one of: $known" }
+}
+
+/// Lets `earworm info` measure tunes against this key.
+pub fn Piece.in_key(mut p: Piece, key: Key) { p.study.key = .Some(key) }
+
+/// Lets `earworm info` measure tunes against these chords.
+pub fn Piece.over(mut p: Piece, chords: Vec<Chord>) { p.study.chords = chords.clone() }
+
+/// Lets `earworm info` measure a tune.
+pub fn Piece.tune(mut p: Piece, name: str, notes: Vec<Note>) {
+    p.study.tunes.push(Tune { name: name.clone(), notes: notes.clone() })
+}
+
+/// Numbers about one tune. They describe it, and don't judge it.
+@derive(std.Json)
+pub struct TuneReport {
+    name: str
+    notes: u64
+    lowest: i32
+    highest: i32
+    /// The bars where it reaches its highest note.
+    peaks: Vec<u64>
+    /// Percent of notes in the piece's key.
+    in_key: Option<u64>
+    /// Percent of notes on a beat that belong to the chord under them.
+    chord_tones: Option<u64>
+    /// Percent of moves that are one or two semitones.
+    steps: u64
+    /// Moves of more than a fifth.
+    leaps: u64
+    largest_leap: i32
+    /// Percent of the piece it is silent for.
+    resting: u64
+    /// Bars that aren't a copy of an earlier one, of all the bars it plays in.
+    different_bars: u64
+    bars: u64
+    /// Semitones from its last note to its first, which is what you hear when the piece repeats.
+    loop_join: i32
+}
+
+pub fn Piece.tunes(p: Piece) -> Vec<TuneReport> {
+    [measure_tune(t, p.study, p.time) for t in p.study.tunes if !t.notes.is_empty()]
+}
+
+priv fn measure_tune(t: Tune, study: Study, time: Time) -> TuneReport {
+    let (lowest, highest): (i32, i32) = (127, 0)
+    for n in t.notes {
+        lowest = std.num.min(lowest, n.midi)
+        highest = std.num.max(highest, n.midi)
+    }
+    let peaks: Vec<u64> = []
+    let (inside, on_beat, fits, sounding): (u64, u64, u64, f64) = (0, 0, 0, 0.0)
+    for n in t.notes {
+        let bar = bar_of(n.beat, time)
+        if n.midi == highest && !peaks.contains(bar) { peaks.push(bar) }
+        if study.key is .Some(k) && k.steps[((n.midi - k.root + 120) % 12).to_u64()] { inside += 1 }
+        sounding += n.beats
+        if (n.beat - std.f64.round(n.beat)).abs() > SLACK { continue }
+        for c in study.chords {
+            if n.beat < c.beat - SLACK || n.beat >= c.beat + c.beats - SLACK { continue }
+            on_beat += 1
+            if sounds(c, n.midi) { fits += 1 }
+        }
+    }
+    let (steps, leaps, largest): (u64, u64, i32) = (0, 0, 0)
+    for i in 1..t.notes.len() {
+        let move_ = (t.notes[i].midi - t.notes[i - 1].midi).abs()
+        if move_ == 1 || move_ == 2 { steps += 1 }
+        if move_ > 7 { leaps += 1 }
+        largest = std.num.max(largest, move_)
+    }
+    let (different, bars) = count_bars(t.notes, time)
+    let count = t.notes.len()
+    TuneReport {
+        name: t.name.clone()
+        notes: count
+        lowest
+        highest
+        peaks
+        in_key: if study.key is .Some(_) { .Some(percent(inside, count)) } else { .None }
+        chord_tones: if on_beat > 0 { .Some(percent(fits, on_beat)) } else { .None }
+        steps: percent(steps, count - 1)
+        leaps
+        largest_leap: largest
+        resting: std.f64.round(100.0 * std.f64.max(0.0, 1.0 - sounding / time.length())).to_u64()
+        different_bars: different
+        bars
+        loop_join: t.notes[0].midi - t.notes[count - 1].midi
+    }
+}
+
+/// Whether a chord has this note in any octave.
+priv fn sounds(c: Chord, midi: i32) -> bool {
+    for v in c.voices {
+        if (v - midi) % 12 == 0 { return true }
+    }
+    (c.bass - midi) % 12 == 0
+}
+
+priv fn bar_of(beat: f64, time: Time) -> u64 { ((beat + SLACK) / time.meter).to_u64() + 1 }
+
+priv fn percent(part: u64, whole: u64) -> u64 { if whole == 0 { 0 } else { (part * 100 + whole / 2) / whole } }
+
+/// How many bars differ from every earlier bar, and how many have notes.
+priv fn count_bars(notes: Vec<Note>, time: Time) -> (u64, u64) {
+    let bars: Map<u64, str> = Map.new()
+    for n in notes {
+        let bar = bar_of(n.beat, time)
+        let text = bars.lookup(bar) ?? ""
+        text.push("${beats_text(n.beat - time.bar(bar))}:${n.midi}:${beats_text(n.beats)} ")
+        bars.insert(bar, move text)
+    }
+    let seen: Set<str> = Set.new()
+    for text in bars.values_view() { let _ = seen.insert(text.clone()) }
+    (seen.len(), bars.len())
+}

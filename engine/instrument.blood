@@ -1,6 +1,6 @@
 namespace earworm
 
-/// What can play a note. All but `Chip` are recordings from VSCO 2 Community Edition.
+/// What can play a note. The orchestra is recorded (VSCO 2 Community Edition), and the rest is synthesised.
 @derive(Copy, Eq, Show)
 pub enum Instrument {
     Piano
@@ -31,10 +31,47 @@ pub enum Instrument {
     Shaker
     /// A handheld console's pulse wave. `duty` is the pulse width. A higher `decay` is pluckier.
     Chip { duty: f64 = 0.5, decay: f64 = 2.2 }
+    /// A tight, hard kick drum. Midi 22 to 43 sets its pitch, and about 31 suits most pieces.
+    Kick
+    /// A huge drum that rings for about `decay` seconds. Midi 22 to 43, like `Kick`.
+    Boom { decay: f64 = 1.6 }
+    /// A cracking snare. Midi 48 to 60 sets its body, and about 54 suits most pieces.
+    Snare
+    /// Metal hats. Play them at midi 60. An open one rings.
+    Hat { open: bool = false }
+    /// Detuned saws over a solid sub: a heavy, snarling bass. `cutoff` in Hz opens it up and `grit`, from 0
+    /// to 1, distorts it.
+    Growl { cutoff: f64 = 420.0, grit: f64 = 0.6 }
+    /// Giant low brass that swells open over `swell` seconds. `rub` adds a clashing voice that many
+    /// semitones up: 1 grinds, 6 is a tritone, 0 is clean.
+    Braam { swell: f64 = 0.5, rub: f64 = 0.0 }
+}
+
+/// Whether it plays recordings, which have to be loaded first.
+pub fn Instrument.recorded(i: Instrument) -> bool {
+    !(i is .Chip { .. } | .Kick | .Boom { .. } | .Snare | .Hat { .. } | .Growl { .. } | .Braam { .. })
+}
+
+/// The lowest and highest midi notes a synthesised instrument can play.
+priv fn synth_range(i: Instrument) -> (i32, i32) {
+    match i {
+        .Kick | .Boom { .. } => (22, 43)
+        .Snare => (48, 60)
+        .Growl { .. } => (21, 72)
+        .Braam { .. } => (22, 72)
+        _ => (LOWEST, HIGHEST)
+    }
 }
 
 pub fn Instrument.name(i: Instrument) -> str {
-    if i is .Chip { .. } { "Chip" } else { "$i".replace("Instrument.", "") }
+    match i {
+        .Chip { .. } => "Chip"
+        .Boom { .. } => "Boom"
+        .Hat { open } => if open { "Open hat" } else { "Hat" }
+        .Growl { .. } => "Growl"
+        .Braam { .. } => "Braam"
+        _ => "$i".replace("Instrument.", "")
+    }
 }
 
 /// One recorded note, and what's needed to fetch and play it.

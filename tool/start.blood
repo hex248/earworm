@@ -1,0 +1,71 @@
+namespace earworm.tool
+
+priv const PACKAGE: str = """
+    Package {
+        name: "NAME"
+        entry: "NAME.main"
+        caps: [.Fs, .Env, .Stdio, .Scheduler]
+        deps: [Dep { name: "earworm", source: .Path { path: "../../engine" }, caps: [.Fs, .Env, .Stdio, .Scheduler] }]
+    }
+
+    """
+
+priv const PIECE: str = """
+    namespace NAME
+
+    priv const TIME: earworm.Time = earworm.Time { bpm: 96.0, bars: 4 }
+
+    priv const HARMONY: str = "Am7 | Fmaj7 | Dm7 | E7"
+    priv const MELODY: str = "E5:1.5 D5:.5 C5:2 | A4:3 -:1 | F5:1.5 E5:.5 D5:2 | B4:3 -:1"
+
+    pub fn piece() -> earworm.Piece fails { earworm.BadScore } {
+        let chords = earworm.harmony(HARMONY, TIME, earworm.Range {})?
+        let melody = earworm.melody(MELODY, TIME)?
+
+        let piece = earworm.Piece.new("NAME", TIME, lufs: -17.5)
+        piece.in_key(earworm.key("A minor")?)
+        piece.over(chords)
+        piece.tune("melody", melody)
+        piece.add(strings(chords))
+        piece.add(lead(melody))
+        piece
+    }
+
+    priv fn strings(chords: Vec<earworm.Chord>) -> earworm.Part {
+        let part = earworm.Part.new("strings", TIME, reverb: 0.42, lufs: -23.0, seed: 1)
+        for c in chords {
+            part.play(.Cellos, c.note(c.bass), 0.8, attack: 0.28, release: 0.45, early: 0.06)
+            for v in c.voices { part.play(.Violas, c.note(v), 0.7, attack: 0.28, release: 0.45, early: 0.06, pan: 0.2) }
+        }
+        part
+    }
+
+    priv fn lead(melody: Vec<earworm.Note>) -> earworm.Part {
+        let part = earworm.Part.new("lead", TIME, reverb: 0.38, lufs: -21.0, seed: 2)
+        part.sing(.Flute, melody, pan: -0.15)
+        part
+    }
+
+    pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+        provide { std.tasks.PoolTasks } { earworm.run(try piece()) }
+    }
+
+    """
+
+/// Writes a small piece that already renders, to be replaced.
+priv fn start(name: str) needs { std.sys.Fs, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+    let folder = "pieces/$name"
+    let first: u8 = if name.is_empty() { '_' } else { name.byte(0) }
+    let plain = first >= 'a' && first <= 'z'
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        plain = plain && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')
+    }
+    if !plain { fail Refused { message: "name it with lowercase letters, digits and _, starting with a letter" } }
+    if !std.sys.Fs.exists("workspace.blood")? { fail Refused { message: "run this from the earworm folder" } }
+    if std.sys.Fs.exists(folder)? { fail Refused { message: "$folder already exists" } }
+    std.sys.Fs.make_dir_all(folder)?
+    std.sys.write_text("$folder/package.blood", PACKAGE.replace("NAME", name))?
+    std.sys.write_text("$folder/main.blood", PIECE.replace("NAME", name))?
+    std.sys.Stdio.write_out("$folder/main.blood\n")?
+}

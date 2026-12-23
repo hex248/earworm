@@ -30,15 +30,21 @@ pub fn Piece.uses(p: Piece) -> Vec<Use> fails { BadScore } {
     let longest: Vec<u64> = Vec.filled(RECORDINGS.len(), 0)
     for part in p.parts {
         for e in part.events {
-            if e.instrument is .Chip { .. } { continue }
-            let at = nearest(e.instrument, e.midi)
-            let gap = (RECORDINGS[at].midi - e.midi.to_f64()).abs()
-            if gap > FURTHEST {
+            let recorded = e.instrument.recorded()
+            let at = if recorded { nearest(e.instrument, e.midi) } else { 0 }
+            let (low, high) = synth_range(e.instrument)
+            let reaches = if recorded {
+                (RECORDINGS[at].midi - e.midi.to_f64()).abs() <= FURTHEST
+            } else {
+                e.midi >= low && e.midi <= high
+            }
+            if !reaches {
                 let beat = std.f64.floor(p.time.beats(e.at) + 0.5)
                 let bar = (beat / p.time.meter).to_u64() + 1
                 fail BadScore { message: "part ${part.name}, bar $bar: ${e.instrument.name()} can't reach midi ${e.midi}" }
             }
-            let frames = ((e.length + e.touch.release) * RATE_F * bend(at, e.midi)).to_u64() + 2
+            if !recorded { continue }
+            let frames = (((e.length + e.touch.release) * bend(at, e.midi) + e.touch.skip) * RATE_F).to_u64() + 2
             longest[at] = std.num.max(longest[at], frames)
         }
     }

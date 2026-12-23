@@ -45,6 +45,7 @@ test "a piece that would pass its peak is made quieter" {
         piece.master = Master { lufs: 0.0, peak: -3.0 }
         let done = piece.render(no_recordings())?
         assert (done.peak + 3.0).abs() < 0.01 && done.lufs < 0.0
+        assert done.held is .Some(h) && h.part == "high" && h.bar == 1
     }
 }
 

@@ -17,29 +17,105 @@ priv const SLACK: f64 = 0.001
 priv const LOWEST: i32 = 21
 priv const HIGHEST: i32 = 108
 
+/// One stroke of a drum pattern.
+@derive(Copy, Eq, Show)
+pub struct Hit {
+    beat: f64
+    beats: f64
+    velocity: f64
+}
+
 /// Reads a tune such as `"F#5:1.5 E5:.5 D5:1 -:1 | C#5:4"`. Each token is a pitch or a rest (`-`), then
-/// its length in beats, written `1.5` or `1/3`. Bars are split by `|`, and each must fill the metre.
+/// its length in beats, written `1.5` or `1/3`. Bars are split by `|`, and each must fill the metre. `%`
+/// repeats the bar before, and `~` holds the last note for longer, even across a bar line.
 pub fn melody(text: str, time: Time) -> Vec<Note> fails { BadScore } {
-    let bars = text.split("|")
+    let bars = split_bars(text, "melody")?
     check_bars(bars.len(), time.bars, "melody")?
+    read_bars(bars, time, 1, time.bars + 1, "melody")?
+}
+
+/// Reads a short tune, written like a `melody`, and repeats it to fill the bars from `from` up to `to`.
+pub fn riff(text: str, time: Time, from: u64, to: u64) -> Vec<Note> fails { BadScore } {
+    check_span(time, from, to, "riff")?
+    read_bars(split_bars(text, "riff")?, time, from, to, "riff")?
+}
+
+/// Reads a drum pattern such as `"X..x..x. | %"` and repeats it to fill the bars from `from` up to `to`.
+/// The characters in a bar share it equally: `X` is an accent, `x` a stroke, `o` a soft one and `.` a rest.
+/// Spaces are ignored.
+pub fn rhythm(text: str, time: Time, from: u64, to: u64) -> Vec<Hit> fails { BadScore } {
+    check_span(time, from, to, "rhythm")?
+    let bars = split_bars(text, "rhythm")?
+    let hits: Vec<Hit> = []
+    for number in from..to {
+        let i = (number - from) % bars.len()
+        let steps = std.text.join(words(bars[i]), "")
+        if steps.is_empty() { fail BadScore { message: "rhythm bar ${i + 1} is empty" } }
+        let beats = time.meter / steps.len().to_f64()
+        for j in 0..steps.len() {
+            let velocity = match steps.byte(j) {
+                'X' => 1.0
+                'x' => 0.75
+                'o' => 0.4
+                '.' => continue
+                _ => fail BadScore { message: "rhythm bar ${i + 1}: write only X, x, o and . in ${bars[i].trim()}" }
+            }
+            hits.push(Hit { beat: time.bar(number) + j.to_f64() * beats, beats, velocity })
+        }
+    }
+    hits
+}
+
+/// Reads bars in turn, starting again when they run out, into the bars from `from` up to `to`.
+priv fn read_bars(bars: Vec<str>, time: Time, from: u64, to: u64, what: str) -> Vec<Note> fails { BadScore } {
     let notes: Vec<Note> = []
-    for i in 0..bars.len() {
-        let start = time.bar(i + 1)
+    for number in from..to {
+        let i = (number - from) % bars.len()
+        let place = "$what bar ${i + 1}"
         let beat: f64 = 0.0
         for token in words(bars[i]) {
-            let (name, beats) = split_token(token, i + 1)?
-            if name != "-" {
-                notes.push(Note { beat: start + beat, beats, midi: pitch(name, i + 1)? })
+            let (name, beats) = split_token(token, place)?
+            if name == "~" {
+                if notes.is_empty() || (notes[notes.len() - 1].beat + notes[notes.len() - 1].beats - time.bar(number) - beat).abs() > SLACK {
+                    fail BadScore { message: "$place: ~ holds the note before it, but there isn't one" }
+                }
+                let last = notes.len() - 1
+                notes[last].beats += beats
+            } else if name != "-" {
+                notes.push(Note { beat: time.bar(number) + beat, beats, midi: pitch(name, place)? })
             }
             beat += beats
         }
         if (beat - time.meter).abs() > SLACK {
             fail BadScore {
-                message: "melody bar ${i + 1} lasts ${beats_text(beat)} beats, not ${beats_text(time.meter)}: ${bars[i].trim()}"
+                message: "$place lasts ${beats_text(beat)} beats, not ${beats_text(time.meter)}: ${bars[i].trim()}"
             }
         }
     }
     notes
+}
+
+/// Splits text into bars, writing out each `%`.
+priv fn split_bars(text: str, what: str) -> Vec<str> fails { BadScore } {
+    let bars: Vec<str> = []
+    for bar in text.split("|") {
+        if bar.trim() != "%" {
+            bars.push(bar.clone())
+            continue
+        }
+        if bars.is_empty() { fail BadScore { message: "$what bar 1: % needs a bar before it to repeat" } }
+        let last = bars[bars.len() - 1].clone()
+        bars.push(move last)
+    }
+    bars
+}
+
+priv fn check_span(time: Time, from: u64, to: u64, what: str) fails { BadScore } {
+    if from < 1 || to <= from || to > time.bars + 1 {
+        fail BadScore {
+            message: "a $what can't fill bars $from up to $to. The piece has ${time.bars}, so its end is ${time.bars + 1}"
+        }
+    }
 }
 
 /// The notes that start in `[from, to)`, given as bar numbers.
@@ -58,14 +134,14 @@ priv fn words(text: str) -> Vec<str> {
     [w.clone() for w in text.replace("\n", " ").replace("\t", " ").split(" ") if !w.is_empty()]
 }
 
-priv fn split_token(token: str, bar: u64) -> (str, f64) fails { BadScore } {
+priv fn split_token(token: str, place: str) -> (str, f64) fails { BadScore } {
     let parts = token.split(":")
     if parts.len() != 2 {
-        fail BadScore { message: "melody bar $bar: expected pitch:beats, such as F#5:1.5, but found $token" }
+        fail BadScore { message: "$place: expected pitch:beats, such as F#5:1.5, but found $token" }
     }
     let beats = parse_beats(parts[1]) ?? 0.0
     if !(beats > 0.0) {
-        fail BadScore { message: "melody bar $bar: $token needs a length above zero, such as 1.5, .5 or 1/3" }
+        fail BadScore { message: "$place: $token needs a length above zero, such as 1.5, .5 or 1/3" }
     }
     (parts[0].clone(), beats)
 }
@@ -84,16 +160,16 @@ priv fn beats_text(beats: f64) -> str {
 }
 
 /// The midi number of a named pitch, such as `F#5` or `Bb2`. Middle C is `C4`, or 60.
-priv fn pitch(name: str, bar: u64) -> i32 fails { BadScore } {
+priv fn pitch(name: str, place: str) -> i32 fails { BadScore } {
     let (class, used) = pitch_class(name) ?? (0, 0)
     let zero: i32 = '0'
     let octave: i32 = if used > 0 && name.len() == used + 1 { name.byte(used).to_i32() - zero } else { -1 }
     if octave < 0 || octave > 9 {
-        fail BadScore { message: "melody bar $bar: $name isn't a pitch. Write a letter, an optional # or b, then an octave, such as F#5" }
+        fail BadScore { message: "$place: $name isn't a pitch. Write a letter, an optional # or b, then an octave, such as F#5" }
     }
     let midi = class + 12 * (octave + 1)
     if midi < LOWEST || midi > HIGHEST {
-        fail BadScore { message: "melody bar $bar: $name is outside the playable range, A0 to C8" }
+        fail BadScore { message: "$place: $name is outside the playable range, A0 to C8" }
     }
     midi
 }

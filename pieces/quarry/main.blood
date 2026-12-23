@@ -47,6 +47,10 @@ pub fn piece() -> earworm.Piece fails { earworm.BadScore } {
     let counter = earworm.melody(COUNTER, TIME)?
 
     let piece = earworm.Piece.new("quarry", TIME, lufs: -16.0)
+    piece.in_key(earworm.key("D major")?)
+    piece.over(chords)
+    piece.tune("melody", melody)
+    piece.tune("counter", counter)
     piece.add(piano(chords, melody))
     piece.add(strings(chords))
     piece.add(pulse(chords))

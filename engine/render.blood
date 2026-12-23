@@ -11,11 +11,25 @@ pub struct Render {
     lufs: f64
     /// dBTP.
     peak: f64
+    /// Loudness of each four bars, which shows how the piece builds.
+    phrases: Vec<f64>
+    /// Why the piece is quieter than it asked to be, if it is.
+    held: Option<Held>
 }
 
 pub struct Layer {
     name: str
     audio: audio.Buffer
+    phrases: Vec<f64>
+}
+
+/// The highest peak, which stopped a piece from reaching its loudness.
+@derive(std.Json)
+pub struct Held {
+    wanted_lufs: f64
+    /// The loudest part at that peak.
+    part: str
+    bar: u64
 }
 
 /// How loud a part came out, and the gain that brought it to its target.
@@ -38,11 +52,11 @@ pub fn Piece.render(p: Piece, bank: Bank) -> Render needs { std.tasks.Tasks } fa
 pub fn Piece.mix(p: Piece, stems: Vec<Stem>) -> Render fails { BadScore } {
     let frames = p.time.frames()
     let names = p.layers()
-    let layers = [Layer { name: n.clone(), audio: audio.Buffer.silent(RATE, frames) } for n in names]
+    let layers = [Layer { name: n.clone(), audio: audio.Buffer.silent(RATE, frames), phrases: [] } for n in names]
     let levels: Vec<Level> = []
     for i in 0..p.parts.len() {
         let part = p.parts[i]
-        if stems[i].lufs < -70.0 { fail BadScore { message: "part ${part.name} is silent" } }
+        if stems[i].lufs < SILENCE { fail BadScore { message: "part ${part.name} is silent" } }
         let gain = part.lufs - stems[i].lufs
         levels.push(Level { name: part.name.clone(), raw_lufs: stems[i].lufs, gain_db: gain })
         for j in 0..names.len() {
@@ -55,8 +69,49 @@ pub fn Piece.mix(p: Piece, stems: Vec<Stem>) -> Render fails { BadScore } {
     let (loud, peak) = (raw.integrated_lufs.to_f64(), raw.true_peak_dbtp.to_f64())
     let gain = std.f64.min(p.master.lufs - loud, p.master.peak - peak)
     scale(mut full.samples, db(gain))
-    for l in mut layers { scale(mut l.audio.samples, db(gain)) }
-    Render { full, layers, parts: levels, lufs: loud + gain, peak: peak + gain }
+    for l in mut layers {
+        scale(mut l.audio.samples, db(gain))
+        l.phrases = phrase_levels(l.audio, p.time)
+    }
+    let held: Option<Held> = if loud + gain < p.master.lufs - 0.1 { .Some(p.find_peak(stems, levels, full)) } else { .None }
+    let phrases = phrase_levels(full, p.time)
+    Render { full, layers, parts: levels, lufs: loud + gain, peak: peak + gain, phrases, held }
+}
+
+priv fn Piece.find_peak(p: Piece, stems: Vec<Stem>, levels: Vec<Level>, full: audio.Buffer) -> Held {
+    let (at, highest): (u64, f32) = (0, 0.0)
+    for i in 0..full.samples.len() {
+        if full.samples[i].abs() > highest {
+            highest = full.samples[i].abs()
+            at = i
+        }
+    }
+    let (loudest, most): (u64, f64) = (0, 0.0)
+    for i in 0..stems.len() {
+        let level = stems[i].audio.samples[at].abs().to_f64() * db(levels[i].gain_db)
+        if level > most {
+            most = level
+            loudest = i
+        }
+    }
+    let beat = p.time.beats((at / 2).to_f64() / RATE_F)
+    Held { wanted_lufs: p.master.lufs, part: p.parts[loudest].name.clone(), bar: bar_of(beat, p.time) }
+}
+
+/// The quietest loudness reported. Anything below it is silence.
+priv const SILENCE: f64 = -70.0
+
+priv fn phrase_levels(full: audio.Buffer, time: Time) -> Vec<f64> {
+    let size = std.f64.round(time.seconds(time.meter * 4.0) * RATE_F).to_u64()
+    let levels: Vec<f64> = []
+    let from: u64 = 0
+    while from + size / 4 < full.frames() {
+        let to = std.num.min(from + size, full.frames())
+        let heard = audio.measure_lufs(full.samples.view_of()[(from * 2)..(to * 2)], RATE).integrated_lufs.to_f64()
+        levels.push(std.f64.max(SILENCE, heard))
+        from += size
+    }
+    levels
 }
 
 /// One part before balancing, looped and with its share of the hall.
@@ -69,6 +124,7 @@ pub fn Part.stem(part: Part, bank: Bank) -> Stem {
     let frames = part.time.frames()
     let long = audio.Buffer.silent(RATE, frames + TAIL_SECONDS * RATE.to_u64())
     for e in part.events { perform(mut long.samples, e, bank) }
+    if part.drive > 0.0 { crunch(mut long.samples, part.drive) }
     hall(mut long.samples, part.reverb)
     let folded = fold(long, frames)
     let lufs = audio.measure_lufs(folded.samples, RATE).integrated_lufs.to_f64()

@@ -44,4 +44,45 @@ test "chords in one bar share it" {
     let chords = harmony("Am | G F", Time { bpm: 100.0, bars: 2 }, Range {})?
     assert chords.len() == 3
     assert chords[1].beat == 4.0 && chords[1].beats == 2.0 && chords[2].beat == 6.0
+    assert chord_at(chords, 3.5) == chords[0] && chord_at(chords, 6.0) == chords[2]
+}
+
+priv const FOUR: Time = Time { bpm: 120.0, bars: 4 }
+
+priv fn rhythm_message(text: str, from: u64, to: u64) -> str {
+    try {
+        let _ = rhythm(text, FOUR, from, to)?
+        ""
+    } catch { BadScore { message } => message }
+}
+
+test "% repeats the bar before" {
+    assert melody("C4:4 | % | D4:4 | %", FOUR)? == melody("C4:4 | C4:4 | D4:4 | D4:4", FOUR)?
+    assert message_of("% | C4:4", 2) == "melody bar 1: % needs a bar before it to repeat"
+}
+
+test "a riff repeats to fill its bars" {
+    let notes = riff("C2:4 | D2:4", FOUR, 2, 5)?
+    assert notes.len() == 3
+    assert notes[0].beat == 4.0 && notes[2] == Note { beat: 12.0, beats: 4.0, midi: 36 }
+}
+
+test "a rhythm shares each bar equally, and repeats" {
+    let hits = rhythm("X..o x...", FOUR, 3, 5)?
+    assert hits.len() == 6
+    assert hits[0] == Hit { beat: 8.0, beats: 0.5, velocity: 1.0 }
+    assert hits[1].beat == 9.5 && hits[1].velocity == 0.4
+    assert hits[3].beat == 12.0
+}
+
+test "mistakes in a rhythm say what to fix" {
+    assert rhythm_message("X.y.", 1, 5) == "rhythm bar 1: write only X, x, o and . in X.y."
+    assert rhythm_message("X. |", 1, 5) == "rhythm bar 2 is empty"
+    assert rhythm_message("X.", 3, 6).contains("can't fill bars 3 up to 6")
+}
+
+test "~ holds a note across a bar line" {
+    let notes = melody("C4:4 | ~:2 D4:2", Time { bpm: 120.0, bars: 2 })?
+    assert notes.len() == 2 && notes[0].beats == 6.0 && notes[1].beat == 6.0
+    assert message_of("-:4 | ~:4", 2) == "melody bar 2: ~ holds the note before it, but there isn't one"
 }

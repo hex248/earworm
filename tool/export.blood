@@ -1,0 +1,70 @@
+namespace earworm.tool
+
+/// Seconds of the loop's own music added at each end of an MP3. MP3s start late by an amount that depends
+/// on the decoder, and with music on both sides of the loop that can't be heard.
+priv const PAD: f64 = 0.5
+
+/// Everything a game needs to loop a piece and fade its layers.
+@derive(std.Json)
+pub struct Manifest {
+    name: str
+    bpm: f64
+    meter: f64
+    bars: u64
+    /// Where the loop starts and ends inside every file, in seconds.
+    loop_start: f64
+    loop_end: f64
+    /// The full mix. The layers played together sound the same.
+    full: str
+    layers: Vec<ManifestLayer>
+}
+
+@derive(std.Json)
+pub struct ManifestLayer {
+    name: str
+    file: str
+}
+
+priv fn export(piece: str, out: str, kbps: u64, samples: str)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Process }
+    fails { Refused, std.sys.IoError }
+{
+    let wavs = "build/wav/$piece"
+    let printed = run_piece(piece, ["render", "--out", wavs.clone(), "--samples", samples.clone()], true)?
+    let report = try { std.json.decode<earworm.Report>(printed)? } catch {
+        std.json.Bad { .. } => fail Refused { message: "$piece printed something other than its report" }
+    }
+    std.sys.Fs.make_dir_all(out)?
+    pack(report.file, "$out/${report.name}.mp3", report.seconds, kbps)?
+    let layers: Vec<ManifestLayer> = []
+    for l in report.layers {
+        let file = "${report.name}-${l.name}.mp3"
+        pack(l.file, "$out/$file", report.seconds, kbps)?
+        layers.push(ManifestLayer { name: l.name.clone(), file })
+    }
+    let manifest = Manifest {
+        name: report.name.clone()
+        bpm: report.bpm
+        meter: report.meter
+        bars: report.bars
+        loop_start: PAD
+        loop_end: PAD + report.seconds
+        full: "${report.name}.mp3"
+        layers
+    }
+    let text = try { std.json.format_pretty(std.json.encode(manifest))? } catch {
+        std.json.Bad { .. } => std.json.encode(manifest)
+    }
+    std.sys.write_text("$out/${report.name}.json", "$text\n")?
+    std.sys.Stdio.write_out("$out/${report.name}.json, with ${report.layers.len() + 1} MP3s\n")?
+}
+
+/// Makes a loop-safe MP3 of one WAV.
+priv fn pack(wav: str, mp3: str, seconds: f64, kbps: u64) needs { std.sys.Process } fails { Refused, std.sys.IoError } {
+    let filter = "[0]asplit=3[a][b][c];[a]atrim=start=${seconds - PAD},asetpts=PTS-STARTPTS[h];[c]atrim=end=${PAD}[t];[h][b][t]concat=n=3:v=0:a=1[out]"
+    let args: Vec<str> = ["-v", "error", "-y", "-i", wav.clone(), "-filter_complex", filter, "-map", "[out]", "-b:a", "${kbps}k", mp3.clone()]
+    try { let _ = call("ffmpeg", args)? } catch {
+        std.sys.IoError { .. } => fail Refused { message: "MP3s need ffmpeg, which isn't installed. `earworm render` writes WAVs without it" }
+        _ => ?
+    }
+}

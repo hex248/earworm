@@ -6,6 +6,12 @@ priv fn perform(mut out: [f32], e: Event, bank: Bank) {
     let (right, left) = std.f64.sin_cos(angle)
     match e.instrument {
         .Chip { duty, decay } => pulse(mut out, e, duty, decay, left, right)
+        .Kick => boom(mut out, e, 0.26, 1.0, left, right)
+        .Boom { decay } => boom(mut out, e, decay, 0.7, left, right)
+        .Snare => snare(mut out, e, left, right)
+        .Hat { open } => hat(mut out, e, open, left, right)
+        .Growl { cutoff, grit } => growl(mut out, e, cutoff, grit, left, right)
+        .Braam { swell, rub } => braam(mut out, e, swell, rub, left, right)
         _ => recorded(mut out, e, bank, left, right)
     }
 }
@@ -21,8 +27,9 @@ priv fn recorded(mut out: [f32], e: Event, bank: Bank, left: f64, right: f64) {
     let start = std.f64.round(e.at * RATE_F).to_u64()
     let room = std.u64.saturating_sub(out.len() / 2, start)
     let total = std.num.min(((e.length + e.touch.release) * RATE_F).to_u64(), room)
+    let from = e.touch.skip * RATE_F
     for i in 0..total {
-        let p = i.to_f64() * step
+        let p = from + i.to_f64() * step
         let k = p.to_u64()
         if k + 1 >= clip.frames || k * 2 + 3 >= samples.len() { break }
         let f = p - k.to_f64()

@@ -1,0 +1,8 @@
+# earworm
+
+> Compose looping music for games and sites as Blood code, render it to WAV or layered MP3s, and measure it. A recorded orchestra plus synths, made for agents.
+
+- [Guide](skills/earworm/SKILL.md): the whole workflow, notation, instruments and composing advice. Read this first.
+- [Quarry](pieces/quarry/main.blood): a complete piece to learn from, warm and wistful.
+- [Anvil Widow](pieces/anvil_widow/main.blood): another, heavy boss music.
+- [Readme](README.md): installing.

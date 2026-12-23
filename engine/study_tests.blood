@@ -1,0 +1,54 @@
+namespace earworm
+
+priv const TWO: Time = Time { bpm: 120.0, bars: 2 }
+
+test "a tune is measured against its key and chords" {
+    let piece = Piece.new("study", TWO)
+    piece.in_key(key("C major")?)
+    piece.over(harmony("C | G", TWO)?)
+    piece.tune("tune", melody("C4:1 D4:1 F#4:1 -:1 | G4:2 G5:2", TWO)?)
+    let t = piece.tunes()[0]
+    assert t.notes == 5 && t.lowest == 60 && t.highest == 79
+    assert t.peaks == [2]
+    assert t.in_key == .Some(80)
+    assert t.chord_tones == .Some(60)
+    assert t.steps == 50 && t.leaps == 1 && t.largest_leap == 12
+    assert t.resting == 13
+    assert t.loop_join == -19
+}
+
+test "repeated bars are counted once" {
+    let piece = Piece.new("study", Time { bpm: 120.0, bars: 4 })
+    piece.tune("tune", melody("C4:4 | % | D4:4 | -:4", Time { bpm: 120.0, bars: 4 })?)
+    let t = piece.tunes()[0]
+    assert t.different_bars == 2 && t.bars == 3
+    assert t.in_key is .None && t.chord_tones is .None
+}
+
+test "an unknown key lists the ones that work" {
+    let message = try {
+        let _ = key("D sad")?
+        ""
+    } catch { BadScore { message } => message }
+    assert message.starts_with("D sad isn't a key") && message.contains("phrygian dominant")
+}
+
+test "every synthesised instrument sounds, and refuses notes out of its range" {
+    let all: [(Instrument, i32); 7] = [
+        (.Kick, 31), (.Boom {}, 31), (.Snare, 54), (.Hat {}, 60), (.Hat { open: true }, 60), (.Growl {}, 33), (.Braam {}, 33)
+    ]
+    provide { std.tasks.PoolTasks } {
+        for (instrument, midi) in all {
+            let part = Part.new("solo", SHORT, drive: 0.3, lufs: -20.0)
+            part.play(instrument, Note { beat: 0.0, beats: 1.0, midi }, 0.8)
+            let piece = Piece.new("solo", SHORT, lufs: -24.0)
+            piece.add(move part)
+            assert problem(piece) == ""
+        }
+        let part = Part.new("solo", SHORT)
+        part.play(.Kick, Note { beat: 0.0, beats: 1.0, midi: 60 }, 0.8)
+        let piece = Piece.new("solo", SHORT)
+        piece.add(move part)
+        assert problem(piece) == "part solo, bar 1: Kick can't reach midi 60"
+    }
+}

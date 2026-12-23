@@ -78,11 +78,17 @@ Done when each layer is within 0.5 LU of the reference, the loop join passes the
 
 ## Milestone 2: ready for agents
 
-11. [ ] **Measurements:** range, notes in key, steps and leaps, chord tones on the beat, rests, repeated bars and the loop join.
-12. [ ] **Export:** MP3 layers with loop padding, and the manifest.
-13. [ ] **Agent guide:** a skill and `llms.txt` covering the workflow, notation, instruments and composing lessons.
-14. [ ] **Trial:** a fresh agent composes a new piece using only the guide. Fix whatever trips it up.
-15. [ ] **Install:** installer, sample download, README and licence.
+11. [x] **Measurements:** range, notes in key, steps and leaps, chord tones on the beat, rests, repeated bars and the loop join.
+12. [x] **Export:** MP3 layers with loop padding, and the manifest.
+13. [x] **Agent guide:** a skill and `llms.txt` covering the workflow, notation, instruments and composing lessons.
+14. [x] **Trial:** a fresh agent composes a new piece using only the guide. Fix whatever trips it up.
+15. [x] **Install:** installer, sample download, README and licence.
+
+**The trial:** a fresh agent wrote `pieces/anvil_widow`, heavy boss music, from the guide alone. It found that recorded strings speak up to 0.2 s late, which hid fast notes, so notes can now start inside a recording (`skip`). It also led to ties, loudness for each layer, and range checks in `info`.
+
+**Missing sounds it wanted:** trombone, tuba, choir, distorted guitar, metal hits and taiko.
+
+You approved the boss piece by ear.
 
 ## Milestone 3: showcase
 

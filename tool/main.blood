@@ -22,6 +22,22 @@ pub enum Command {
         @cli.Command(help: "Print as JSON")
         json: bool
     }
+    @cli.Command(help: "Build a piece, then write loop-safe MP3s of its full mix and layers, with a manifest. Needs ffmpeg")
+    Export {
+        @cli.Command(positional: true, help: "The piece, such as quarry")
+        piece: str
+        @cli.Command(short: "o", help: "Folder for the MP3s and manifest", default: "export")
+        out: str
+        @cli.Command(help: "MP3 bitrate in kbps", default: "112")
+        kbps: u64
+        @cli.Command(help: "Samples folder. Defaults to EARWORM_SAMPLES, then ~/.local/share/earworm/samples")
+        samples: Option<str>
+    }
+    @cli.Command(help: "Start a piece in pieces/NAME")
+    New {
+        @cli.Command(positional: true, help: "Lowercase letters, digits and _, such as night_market")
+        name: str
+    }
     @cli.Command(help: "Measure WAV files: loudness, peak, balance, stereo, clicks and the loop join")
     Analysis {
         @cli.Command(positional: true, help: "WAV files")
@@ -43,9 +59,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Proc
         match cli.parse<Command>(std.os.args())? {
             .Render { piece, out, samples, json } => {
                 let args: Vec<str> = ["render", "--out", out.clone(), "--samples", earworm.samples_folder(samples)]
-                run_piece(piece, args, json)?
+                std.sys.Stdio.write_out(run_piece(piece, args, json)?)?
             }
-            .Info { piece, json } => run_piece(piece, ["info"], json)?
+            .Info { piece, json } => std.sys.Stdio.write_out(run_piece(piece, ["info"], json)?)?
+            .Export { piece, out, kbps, samples } => export(piece, out, kbps, earworm.samples_folder(samples))?
+            .New { name } => start(name)?
             .Analysis { files, json } => measure(files, json)?
             .Samples { samples } => download(earworm.samples_folder(samples))?
         }
@@ -62,16 +80,19 @@ priv fn complain(message: str) -> u8 needs { std.sys.Stdio } {
     1
 }
 
-/// Builds a piece with `blood`, then passes `args` to it.
-priv fn run_piece(piece: str, args: Vec<str>, json: bool)
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Process }
+/// Builds a piece with `blood`, passes `args` to it, and gives back what it printed.
+priv fn run_piece(piece: str, args: Vec<str>, json: bool) -> str
+    needs { std.sys.Fs, std.sys.Process }
     fails { Refused, std.sys.IoError }
 {
+    if !std.sys.Fs.exists("pieces/$piece/main.blood")? {
+        fail Refused { message: "there's no pieces/$piece/main.blood here. Run this from the earworm folder, or start one with `earworm new $piece`" }
+    }
     std.sys.Fs.make_dir_all("build")?
     let _ = call("blood", ["build", "$piece.main", "-o", "build/$piece"])?
     let all = args.clone()
     if json { all.push("--json") }
-    std.sys.Stdio.write_out(call("build/$piece", all)?)?
+    call("build/$piece", all)?
 }
 
 /// Runs a program and gives back what it printed, or fails with its complaint.
@@ -92,7 +113,7 @@ priv fn measure(files: Vec<str>, json: bool) needs { std.sys.Fs, std.sys.Stdio }
     for file in files {
         let buf = try { audio.decode_wav(std.sys.Fs.read(file)?)? } catch {
             audio.Error { detail } => fail Refused { message: "$file: $detail" }
-            _ => ?
+            std.sys.IoError { .. } => fail Refused { message: "couldn't read $file. `earworm render` writes a piece's WAVs to out/" }
         }
         let a = earworm.analyse(file, buf)
         std.sys.Stdio.write_out(if json { "${std.json.encode(a)}\n" } else { a.text() })?
@@ -117,7 +138,7 @@ priv fn download(folder: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process
             let file = "$folder/${earworm.RECORDINGS[i].file}"
             std.sys.Fs.make_dir_all(std.path.parent(file) ?? ".")?
             let c = std.sys.command("curl")
-            c.args = ["-fsSL", "--retry", "3", "-o", "$file.part", earworm.RECORDINGS[i].url()]
+            c.args = ["-fsSL", "--retry", "5", "--retry-all-errors", "-o", "$file.part", earworm.RECORDINGS[i].url()]
             commands.push(move c)
         }
         let _ = std.sys.run_batch(commands, BATCH)?

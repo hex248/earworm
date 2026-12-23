@@ -13,6 +13,15 @@ pub struct Chord {
 /// A note held for the whole chord.
 pub fn Chord.note(c: Chord, midi: i32) -> Note { Note { beat: c.beat, beats: c.beats, midi } }
 
+/// The chord sounding at a beat.
+pub fn chord_at(chords: Vec<Chord>, beat: f64) -> Chord {
+    let found = chords[0]
+    for c in chords {
+        if c.beat <= beat + SLACK { found = c }
+    }
+    found
+}
+
 /// Where the four voices may move.
 @derive(Copy)
 pub struct Range { low: i32 = 52, high: i32 = 72 }
@@ -49,8 +58,8 @@ priv const QUALITIES: [Quality; 21] = [
 
 /// Reads chord symbols such as `"Gmaj7 | A/G | Asus4 A7"`. Bars are split by `|`, and chords in one bar
 /// share it equally. The voices move as little as possible from each chord to the next.
-pub fn harmony(text: str, time: Time, range: Range) -> Vec<Chord> fails { BadScore } {
-    let bars = text.split("|")
+pub fn harmony(text: str, time: Time, range: Range = Range {}) -> Vec<Chord> fails { BadScore } {
+    let bars = split_bars(text, "harmony")?
     check_bars(bars.len(), time.bars, "harmony")?
     let previous: [i32; 4] = [range.low + 3, range.low + 7, range.low + 10, range.low + 14]
     let chords: Vec<Chord> = []

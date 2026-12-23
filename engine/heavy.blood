@@ -1,0 +1,122 @@
+namespace earworm
+
+/// The package's drums and brass run at 48 kHz whatever they are told, so their pitches are raised to come
+/// out right at ours. Times are shortened to match.
+priv const FAST: f64 = 48000.0 / 44100.0
+priv const QUANTUM: u64 = 64
+
+/// Where a synthesised note goes: its first frame, how many it may use, and its level on each side.
+@derive(Copy)
+priv struct Slot { start: u64, frames: u64, left: f64, right: f64 }
+
+priv fn slot(out: [f32], e: Event, seconds: f64, left: f64, right: f64) -> Slot {
+    let start = std.f64.round(e.at * RATE_F).to_u64()
+    let gain = e.touch.gain * std.f64.sqrt(2.0)
+    Slot {
+        start
+        frames: std.num.min((seconds * RATE_F).to_u64(), std.u64.saturating_sub(out.len() / 2, start))
+        left: gain * left
+        right: gain * right
+    }
+}
+
+@inline
+priv fn put(mut out: [f32], s: Slot, i: u64, l: f64, r: f64) {
+    let o = (s.start + i) * 2
+    out[o] = out[o] + (l * s.left).to_f32()
+    out[o + 1] = out[o + 1] + (r * s.right).to_f32()
+}
+
+/// Different for every note, and the same every time.
+priv fn note_seed(e: Event) -> u64 { (e.at * RATE_F).to_u64() * 31 + e.midi.to_u64() }
+
+/// The level of a held note: its attack, then its release.
+@inline
+priv fn hold(e: Event, t: f64) -> f64 {
+    let fade = if t > e.length { std.f64.max(0.0, 1.0 - (t - e.length) / e.touch.release) } else { 1.0 }
+    std.f64.min(1.0, t / std.f64.max(e.touch.attack, 0.0005)) * fade * fade
+}
+
+/// A drum with a falling pitch and a hard beater. It rings out however short its note is.
+priv fn boom(mut out: [f32], e: Event, decay: f64, punch: f64, left: f64, right: f64) {
+    let drum = audio.CinemaDrum.new()
+    let root = (midi_hz(e.midi.to_f64()) * FAST).to_f32()
+    let ms = (decay * 1000.0 / FAST).to_f32()
+    drum.trigger(root, e.velocity.to_f32(), ms, punch.to_f32(), 0.5, 0.0, note_seed(e), audio.SubPhaseLock {})
+    let s = slot(out, e, decay * 1.85 + 0.1, left, right)
+    for i in 0..s.frames {
+        let (l, r, _, _) = drum.step(i % QUANTUM == 0)
+        put(mut out, s, i, l.to_f64(), r.to_f64())
+    }
+}
+
+/// Two drum skins under a burst of bright noise.
+priv fn snare(mut out: [f32], e: Event, left: f64, right: f64) {
+    let hz = midi_hz(e.midi.to_f64())
+    let rng = note_seed(e)
+    let wires = audio.CytomicSvf.new_at_sr(1500.0, 0.7, RATE_F.to_f32())
+    let s = slot(out, e, 0.45, left, right)
+    let phase: f64 = 0.0
+    for i in 0..s.frames {
+        let t = i.to_f64() / RATE_F
+        phase += hz * (1.0 + 0.6 * std.f64.exp(0.0 - t * 90.0)) / RATE_F
+        let skin = std.f64.sin(std.f64.TAU * phase) + 0.6 * std.f64.sin(std.f64.TAU * phase * 1.78)
+        let noise = wires.step(.HighPass, audio.rng_bipolar(mut rng)).to_f64()
+        let crack = std.f64.exp(0.0 - t * 70.0) + 0.45 * std.f64.exp(0.0 - t * 15.0)
+        let v = std.f64.tanh(1.6 * (0.55 * skin * std.f64.exp(0.0 - t * 24.0) + noise * crack))
+        let level = e.velocity * std.f64.min(1.0, t * 2000.0) * std.f64.min(1.0, (0.45 - t) * 20.0)
+        put(mut out, s, i, v * level, v * level)
+    }
+}
+
+priv fn hat(mut out: [f32], e: Event, open: bool, left: f64, right: f64) {
+    let rack = audio.HybridDrumRack.new()
+    let role = if open { audio.PadRole.OpenHat } else { audio.PadRole.ClosedHat }
+    rack.trigger(role, [], [], e.velocity.to_f32(), 0.0, .Some(0.0), 0.4, 0.5, 0.6, 0.0, note_seed(e))
+    let s = slot(out, e, if open { 0.5 } else { 0.12 }, left, right)
+    for i in 0..s.frames {
+        let (l, r, _, _, _, _) = rack.step([], false)
+        put(mut out, s, i, l.to_f64(), r.to_f64())
+    }
+}
+
+priv fn growl(mut out: [f32], e: Event, cutoff: f64, grit: f64, left: f64, right: f64) {
+    let bass = audio.ReeseBass.new_with_rate(RATE_F.to_f32())
+    bass.set_tone(audio.ReeseTone { cutoff_hz: cutoff.to_f32(), grit: grit.to_f32(), reese_mix: 0.9, sub_mix: 0.7 })
+    let s = slot(out, e, e.length + e.touch.release, left, right)
+    bass.trigger(midi_hz(e.midi.to_f64()).to_f32(), e.velocity.to_f32(), s.frames + 1, 0.0, 1.0, 100.0, 0.0)
+    for i in 0..s.frames {
+        if i % QUANTUM == 0 { bass.update_quantum() }
+        let (l, r) = bass.step()
+        let level = hold(e, i.to_f64() / RATE_F)
+        put(mut out, s, i, l.to_f64() * level, r.to_f64() * level)
+    }
+}
+
+priv fn braam(mut out: [f32], e: Event, swell: f64, rub: f64, left: f64, right: f64) {
+    let horn = audio.BraamHorn.new()
+    let hz = (midi_hz(e.midi.to_f64()) * FAST).to_f32()
+    let s = slot(out, e, e.length + e.touch.release, left, right)
+    horn.trigger(hz, e.velocity.to_f32(), s.frames + 1, (swell * 1000.0 / FAST).to_f32(), 0.7, rub.to_f32(), 0.0)
+    for i in 0..s.frames {
+        if i % QUANTUM == 0 { horn.update_quantum() }
+        let (l, r, _, _) = horn.step()
+        let level = hold(e, i.to_f64() / RATE_F)
+        put(mut out, s, i, l.to_f64() * level, r.to_f64() * level)
+    }
+}
+
+/// Distorts a whole part. It is brought to a known level first, so `drive` means the same for every part.
+priv fn crunch(mut samples: [f32], drive: f64) {
+    let peak: f32 = 0.0
+    for x in samples { peak = std.f32.max(peak, x.abs()) }
+    if !(peak > 0.0) { return }
+    let gain = ((1.0 + 4.0 * drive) / peak.to_f64()).to_f32()
+    let tape = audio.TapeSaturator.new()
+    tape.set_sample_rate(RATE_F.to_f32())
+    for i in 0..(samples.len() / 2) {
+        let (l, r) = tape.step(samples[i * 2] * gain, samples[i * 2 + 1] * gain, drive.to_f32(), 0.4)
+        samples[i * 2] = l
+        samples[i * 2 + 1] = r
+    }
+}

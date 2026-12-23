@@ -10,8 +10,11 @@ pub struct Touch {
     attack: f64 = 0.002
     /// Seconds.
     release: f64 = 0.3
-    /// Seconds to start before the beat, so slow attacks arrive on it.
+    /// Seconds to move the whole note before the beat, so slow attacks arrive on it.
     early: f64 = 0.0
+    /// Seconds of a recording to leave out from its start. Bowed strings take half a second to reach their
+    /// full sound, so a short stroke needs about 0.5.
+    skip: f64 = 0.0
 }
 
 /// How a melody instrument plays a line. Notes that touch are joined, and the end of a phrase gets a gap.
@@ -26,6 +29,8 @@ pub struct Line {
     release: f64 = 0.2
     /// Seconds, between joined notes.
     joined: f64 = 0.09
+    early: f64 = 0.0
+    skip: f64 = 0.0
 }
 
 /// One note, timed in seconds and ready to render.
@@ -43,6 +48,9 @@ pub struct PartOptions {
     layer: str = ""
     /// Share of the hall's sound. About 0.2 for a bass, up to 0.6 for a distant horn.
     reverb: f64 = 0.35
+    /// Distortion across the whole part, from 0 to 1. It thickens a part and flattens its peaks, so drums
+    /// and basses can sit louder.
+    drive: f64 = 0.0
     /// The part's own loudness, before the piece is mastered.
     lufs: f64 = -24.0
     /// The most a player strays from the beat, in seconds.
@@ -56,6 +64,7 @@ pub struct Part {
     name: str
     layer: str
     reverb: f64
+    drive: f64
     lufs: f64
     loose: f64
     time: Time
@@ -63,11 +72,12 @@ pub struct Part {
     events: Vec<Event>
 }
 
-pub fn Part.new(name: str, time: Time, options: PartOptions) -> Part {
+pub fn Part.new(name: str, time: Time, options: PartOptions = PartOptions {}) -> Part {
     Part {
         name: name.clone()
         layer: if options.layer.is_empty() { name.clone() } else { options.layer.clone() }
         reverb: options.reverb
+        drive: options.drive
         lufs: options.lufs
         loose: options.loose
         time
@@ -77,7 +87,7 @@ pub fn Part.new(name: str, time: Time, options: PartOptions) -> Part {
 }
 
 /// Plays one note. `velocity` runs from 0 to 1, and `Time.swell` gives a natural one.
-pub fn Part.play(mut p: Part, instrument: Instrument, note: Note, velocity: f64, touch: Touch) {
+pub fn Part.play(mut p: Part, instrument: Instrument, note: Note, velocity: f64, touch: Touch = Touch {}) {
     let stray = if p.loose > 0.0 { (p.roll() + p.roll() - 1.0) * p.loose } else { 0.0 }
     p.events.push(Event {
         instrument
@@ -90,7 +100,7 @@ pub fn Part.play(mut p: Part, instrument: Instrument, note: Note, velocity: f64,
 }
 
 /// Plays a tune with one instrument, swelling through each phrase and joining its notes.
-pub fn Part.sing(mut p: Part, instrument: Instrument, notes: Vec<Note>, line: Line) {
+pub fn Part.sing(mut p: Part, instrument: Instrument, notes: Vec<Note>, line: Line = Line {}) {
     for i in 0..notes.len() {
         let n = notes[i]
         let joined = i + 1 < notes.len() && (notes[i + 1].beat - (n.beat + n.beats)).abs() < 0.01
@@ -99,10 +109,17 @@ pub fn Part.sing(mut p: Part, instrument: Instrument, notes: Vec<Note>, line: Li
             pan: line.pan
             attack: line.attack
             release: if joined { line.joined } else { line.release }
+            early: line.early
+            skip: line.skip
         }
         let beats = if joined { n.beats } else { n.beats * 0.92 }
         p.play(instrument, Note { beat: n.beat, beats, midi: n.midi + line.up }, p.time.swell(n.beat), touch)
     }
+}
+
+/// Plays a drum pattern on one instrument, all at the same pitch.
+pub fn Part.drum(mut p: Part, instrument: Instrument, midi: i32, hits: Vec<Hit>, touch: Touch = Touch {}) {
+    for h in hits { p.play(instrument, Note { beat: h.beat, beats: h.beats, midi }, h.velocity, touch) }
 }
 
 /// A repeatable random number from 0 up to 1.
@@ -125,10 +142,11 @@ pub struct Piece {
     time: Time
     master: Master
     parts: Vec<Part>
+    study: Study
 }
 
-pub fn Piece.new(name: str, time: Time, master: Master) -> Piece {
-    Piece { name: name.clone(), time, master, parts: [] }
+pub fn Piece.new(name: str, time: Time, master: Master = Master {}) -> Piece {
+    Piece { name: name.clone(), time, master, parts: [], study: Study {} }
 }
 
 pub fn Piece.add(mut p: Piece, move part: Part) { p.parts.push(move part) }

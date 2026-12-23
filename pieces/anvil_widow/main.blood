@@ -1,0 +1,318 @@
+/// Anvil Widow, heavy boss music. 32 bars of 4/4 in F phrygian.
+///
+///  1-4   HOOK    the riff in unison, full of holes, with a clang in the longest
+///  5-12  THEME   low horns: a fourth up, then a semitone too far
+/// 13-16  CLIMB   minor chords a minor third apart, hits in threes across the bar
+/// 17-20  LAIR    nearly nothing: a heartbeat and the motif at half speed
+/// 21-24  WIND-UP over a C pedal, then a gap
+/// 25-32  FULL    the theme in octaves, falling through C7b9 into bar 1
+namespace anvil_widow
+
+priv const TIME: earworm.Time = earworm.Time { bpm: 100.0, bars: 32 }
+
+priv const THEME: u64 = 5
+priv const CLIMB: u64 = 13
+priv const LAIR: u64 = 17
+priv const WINDUP: u64 = 21
+priv const FULL: u64 = 25
+priv const END: u64 = 33
+
+priv const HARMONY: str = """
+    Fm | Fm | Fm | Fm |
+    Fm Gb/F | Fm | Fm Gb/F | Edim7/F | Gb | Fm | B | C7b9 |
+    Bbm | Dbm | Em | Gm |
+    Fm | Gb/F | Fm | B/F |
+    Db/C | Ddim7/C | Edim7/C | C7b9 |
+    Fm Gb/F | Fm | Fm Gb/F | Edim7/F | Gb | Fm | B | C7b9
+    """
+
+/// The motif is C F Gb in the rhythm .75 .75 2.5. The theme ends by falling a tritone to B3 in bar 11,
+/// and by leaping up to B4 instead in bar 31.
+priv const MELODY: str = """
+    -:4 | -:4 | -:4 | -:4 |
+    C4:.75 F4:.75 Gb4:2.5 | F4:.75 Eb4:.75 C4:2.5 | C4:.75 F4:.75 Ab4:1.5 Gb4:1 | E4:3 -:1 |
+    Db4:.75 Gb4:.75 Bb4:2.5 | Ab4:.75 Gb4:.75 F4:1.5 Eb4:1 | F4:.75 Gb4:.75 B3:2.5 | C4:3 -:1 |
+    F3:.75 Bb3:.75 B3:2.5 | Ab3:.75 Db4:.75 D4:2.5 | B3:.75 E4:.75 F4:2.5 | D4:.75 G4:.75 Ab4:1 -:1.5 |
+    -:1 C4:1.5 F4:1.5 | Gb4:4 | ~:1 F4:1.5 Eb4:1.5 | B3:3 -:1 |
+    Ab3:.75 Db4:.75 F4:2.5 | B3:.75 F4:.75 Ab4:2.5 | C4:.75 E4:.75 G4:.5 Db4:.75 E4:.75 G4:.5 | Bb4:2.5 -:1.5 |
+    C4:.75 F4:.75 Gb4:2.5 | F4:.75 Eb4:.75 C4:2.5 | C4:.75 F4:.75 Ab4:1.5 Gb4:1 | E4:3 -:1 |
+    Db4:.75 Gb4:.75 Bb4:2.5 | Ab4:.75 Gb4:.75 F4:1.5 Ab4:1 | F4:.75 Gb4:.75 B4:2.5 | Bb4:.75 G4:.75 E4:1.5 -:1
+    """
+
+/// Violins, moving where the theme holds.
+priv const COUNTER: str = """
+    -:4 | -:4 | -:2.5 C5:.5 F5:.5 Gb5:.5 | Gb5:2 -:2 | -:4 | -:4 | -:4 | -:4 |
+    -:2 Db5:.75 Eb5:.75 Db5:.5 | C5:2 Ab4:2 | -:2 Eb5:.75 Gb5:.75 Eb5:.5 | E5:.75 Db5:.75 Bb4:2.5 |
+    -:4 | -:4 | -:4 | -:4 | C6:4 | Db6:4 | C6:4 | B5:3 -:1 | -:4 | -:4 | -:4 | -:4 |
+    -:2 Bb5:.75 Db6:.75 Bb5:.5 | -:2 Ab5:.75 C6:.75 Bb5:.5 | C6:2 Bb5:2 | -:1 G5:.75 Bb5:.75 Db6:.75 Bb5:.75 |
+    -:2 Bb5:.75 Db6:.75 Eb6:.5 | C6:2 Ab5:2 | -:2 Eb6:.75 B5:.75 Gb5:.5 | -:2 G5:.5 Bb5:.5 Db6:.5 -:.5
+    """
+
+/// The riff. Strings, piano, growl, kick and timpani all read it, so an edit here moves the whole floor.
+priv const RIFF: str = """
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:1.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 B2:.75 C3:.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:1.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 Eb2:.75 E2:.5 |
+
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:1.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 B2:.75 C3:.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:1.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 Db3:.75 C3:.5 |
+    Gb2:.5 -:.25 Gb2:.25 -:.5 F2:.5 Gb2:.5 -:1.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 Bb2:.75 C3:.5 |
+    B2:.5 -:.25 B2:.25 -:.5 C3:.5 B2:.5 -:1.5 |
+    C3:.5 -:.25 C3:.25 -:.5 Db3:.5 C3:.5 -:.25 G2:.75 A2:.5 |
+
+    Bb2:.5 -:.25 Bb2:.5 -:.25 Bb2:.5 -:.25 Bb2:.5 -:.25 Bb2:.5 -:.25 Db3:.25 |
+    ~:.25 -:.25 Db3:.5 -:.25 Db3:.5 -:.25 Db3:.5 -:.25 Db3:.5 -:.25 Db3:.5 |
+    E3:.5 -:.25 E3:.5 -:.25 E3:.5 -:.25 E3:.5 -:.25 E3:.5 -:.25 G3:.25 |
+    ~:.25 -:.25 G3:.5 -:.25 G3:.5 -:.25 G3:.5 -:1.5 |
+
+    -:4 | -:4 | -:4 | -:4 |
+    C3:.5 -:3.5 | C3:.5 -:.25 C3:.25 -:3 | C3:.5 -:.25 C3:.25 -:.5 Db3:.5 C3:.5 -:1.5 |
+    C3:.5 -:.25 C3:.5 -:.25 C3:.5 -:.25 C3:.25 -:1.5 |
+
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 F2:.25 Gb2:.5 F2:.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 B2:.75 C3:.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 F2:.25 Gb2:.5 F2:.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 Db3:.75 C3:.5 |
+    Gb2:.5 -:.25 Gb2:.25 -:.5 F2:.5 Gb2:.5 -:.25 Gb2:.25 F2:.5 Gb2:.5 |
+    F2:.5 -:.25 F2:.25 -:.5 Gb2:.5 F2:.5 -:.25 Bb2:.75 C3:.5 |
+    B2:.5 -:.25 B2:.25 -:.5 C3:.5 B2:.5 -:.25 B2:.25 C3:.5 B2:.5 |
+    C3:.5 -:.25 C3:.25 -:.5 Db3:.5 C3:.5 -:.25 Eb2:.75 E2:.5
+    """
+
+pub fn piece() -> earworm.Piece fails { earworm.BadScore } {
+    let chords = earworm.harmony(HARMONY, TIME)?
+    let melody = earworm.melody(MELODY, TIME)?
+    let counter = earworm.melody(COUNTER, TIME)?
+    let riff = earworm.melody(RIFF, TIME)?
+
+    let piece = earworm.Piece.new("anvil_widow", TIME, lufs: -16.0)
+    piece.in_key(earworm.key("F phrygian")?)
+    piece.over(chords)
+    piece.tune("melody", melody)
+    piece.tune("counter", counter)
+    piece.tune("riff", riff)
+    piece.add(stalk(riff, chords, melody))
+    piece.add(clang())
+    piece.add(timpani(riff)?)
+    piece.add(growl(riff))
+    piece.add(kit(riff)?)
+    piece.add(cymbals()?)
+    piece.add(strings(chords, counter))
+    piece.add(horns(riff, chords, melody))
+    piece.add(braams())
+    piece
+}
+
+/// How hard a riff note lands: hardest at the top of the bar, light on the short pickups.
+priv fn weight(n: earworm.Note) -> f64 {
+    if std.f64.rem_euclid(n.beat, TIME.meter) == 0.0 { 1.0 } else if n.beats < 0.3 { 0.65 } else { 0.85 }
+}
+
+/// How loud the floor is in each section, so the full theme has somewhere to go.
+priv fn level(beat: f64) -> f64 {
+    if beat < TIME.bar(THEME) { 0.8 }
+    else if beat < TIME.bar(THEME + 4) { 0.62 }
+    else if beat < TIME.bar(FULL) { 0.72 }
+    else { 1.0 }
+}
+
+/// `place` is 0 on an accent, then 1 and 2.
+priv struct Stroke { beat: f64, place: u64 }
+
+/// Semiquavers between two bars, stopping `gap` beats early. Accents fall every third one, so they run
+/// across the bar line and only meet the riff again every two bars.
+priv fn threes(from: u64, to: u64, gap: f64) -> Vec<Stroke> {
+    let strokes: Vec<Stroke> = []
+    let count = ((TIME.bar(to) - TIME.bar(from) - gap) * 4.0).to_u64()
+    for i in 0..count {
+        strokes.push(Stroke { beat: TIME.bar(from) + i.to_f64() / 4.0, place: i % 32 % 3 })
+    }
+    strokes
+}
+
+/// The layer that always plays: the riff in short bows and low piano, a restless pedal under the theme,
+/// and the tune itself in the cellos, so it holds up alone.
+priv fn stalk(riff: Vec<earworm.Note>, chords: Vec<earworm.Chord>, melody: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("stalk", TIME, reverb: 0.25, drive: 0.4, lufs: -20.5, loose: 0.004, seed: 11)
+    for n in riff {
+        let force = weight(n) * level(n.beat)
+        part.play(.LoudPiano, n, force, gain: 0.8, release: 0.15)
+        part.play(.Cellos, n, force, gain: 1.2, pan: 0.15, attack: 0.008, release: 0.08, skip: 0.5)
+        // an octave up, so small speakers carry the riff
+        let high = earworm.Note { midi: n.midi + 12, ..n }
+        part.play(.Violas, high, force, gain: 0.9, pan: -0.2, attack: 0.008, release: 0.08, skip: 0.6)
+    }
+
+    let pedals: [(u64, u64, f64, f64); 3] = [(THEME, CLIMB, 0.0, 0.3), (WINDUP, FULL, 1.5, 0.35), (FULL, END, 0.5, 0.4)]
+    for (from, to, gap, force) in pedals {
+        for t in threes(from, to, gap) {
+            let accent = if t.place == 0 { 1.0 } else { 0.5 }
+            let note = earworm.Note { beat: t.beat, beats: 0.12, midi: earworm.chord_at(chords, t.beat).bass + 12 }
+            part.play(.Violas, note, force * accent, pan: 0.35, attack: 0.008, release: 0.05, skip: 0.6)
+        }
+    }
+
+    part.sing(.Cellos, earworm.between(melody, TIME, THEME, LAIR), gain: 0.5, pan: -0.1, early: 0.08)
+    part.sing(.Cellos, earworm.between(melody, TIME, WINDUP, END), gain: 0.5, pan: -0.1, early: 0.08)
+
+    // the lair: a low toll, and the motif at half speed
+    for bar in [LAIR, LAIR + 2] {
+        part.play(.LoudPiano, earworm.Note { beat: TIME.bar(bar), beats: 7.0, midi: 29 }, 0.8, release: 1.0)
+    }
+    let slow = earworm.between(melody, TIME, LAIR, WINDUP)
+    part.sing(.Oboe, slow, gain: 0.45, pan: 0.1)
+    part.sing(.Piano, slow, gain: 0.4, pan: -0.2, up: 12, release: 0.8)
+    part
+}
+
+/// A distant semitone clang, alone in the riff's longest hole and again in the lair.
+priv fn clang() -> earworm.Part {
+    let part = earworm.Part.new("clang", TIME, reverb: 0.6, lufs: -29.0, layer: "stalk", seed: 19)
+    for bar in [1u64, 3, LAIR + 1, LAIR + 3] {
+        for midi in [77i32, 78, 89] {
+            part.play(.LoudPiano, earworm.Note { beat: TIME.bar(bar) + 3.0, beats: 0.75, midi }, 0.7, pan: 0.3, release: 0.5)
+        }
+    }
+    part
+}
+
+/// Weight on the hook, a heartbeat in the lair, rolls into the big entries.
+priv fn timpani(riff: Vec<earworm.Note>) -> earworm.Part fails { earworm.BadScore } {
+    let part = earworm.Part.new("timpani", TIME, reverb: 0.35, drive: 0.4, lufs: -24.0, layer: "stalk", loose: 0.004, seed: 12)
+    part.drum(.Timpani, 41, earworm.rhythm("X... .... .... .... | X... .... ...x ..x.", TIME, 1, THEME)?)
+    // the riff's root at the top of each bar of the theme
+    for n in riff {
+        if std.f64.rem_euclid(n.beat, TIME.meter) != 0.0 { continue }
+        if n.beat >= TIME.bar(FULL) { part.play(.Timpani, n, 0.7) }
+        else if n.beat >= TIME.bar(THEME) && n.beat < TIME.bar(CLIMB) { part.play(.Timpani, n, 0.55) }
+    }
+    // the climb, in threes, with the riff
+    for n in earworm.between(riff, TIME, CLIMB, LAIR) { part.play(.Timpani, n, weight(n), gain: 0.7) }
+    part.drum(.Timpani, 41, earworm.rhythm("x..o .... .... ....", TIME, LAIR, WINDUP)?, gain: 0.8)
+    part.drum(.Timpani, 48, earworm.rhythm("x..o .... x..o ....", TIME, WINDUP, FULL)?)
+    part.play(.TimpaniRoll, earworm.Note { beat: TIME.bar(FULL) - 2.0, beats: 1.5, midi: 48 }, 0.8, attack: 0.9, release: 0.1)
+    part.play(.TimpaniRoll, earworm.Note { beat: TIME.bar(END) - 2.0, beats: 1.75, midi: 48 }, 0.8, attack: 0.9, release: 0.1)
+    part
+}
+
+/// The riff an octave down.
+priv fn growl(riff: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("growl", TIME, reverb: 0.12, drive: 0.35, lufs: -20.5, loose: 0.002, seed: 13)
+    for n in riff {
+        let low = earworm.Note { midi: n.midi - 12, ..n }
+        let open = if n.beat >= TIME.bar(FULL) { 1500.0 } else { 800.0 }
+        part.play(.Growl { cutoff: open, grit: 0.6 }, low, weight(n) * level(n.beat), attack: 0.004, release: 0.06)
+    }
+    part
+}
+
+/// The kick follows the riff. The snare is half time until the full theme, where it doubles.
+priv fn kit(riff: Vec<earworm.Note>) -> earworm.Part fails { earworm.BadScore } {
+    let part = earworm.Part.new("kit", TIME, reverb: 0.16, drive: 0.7, lufs: -19.5, layer: "drums", loose: 0.003, seed: 24)
+    for n in riff { part.play(.Kick, earworm.Note { midi: 31, ..n }, weight(n) * level(n.beat)) }
+    let half = ".... .... X... .... | .... .... X... .o.o"
+    part.drum(.Snare, 54, earworm.rhythm(half, TIME, 1, CLIMB - 1)?, gain: 0.7)
+    part.drum(.Snare, 54, earworm.rhythm(".... .... X... x.xX", TIME, CLIMB - 1, CLIMB)?, gain: 0.7)
+    part.drum(.Snare, 54, earworm.rhythm(".... .... X... ....", TIME, CLIMB, LAIR - 1)?, gain: 0.7)
+    part.drum(.Snare, 54, earworm.rhythm("..x. .x.. X... ....", TIME, LAIR - 1, LAIR)?, gain: 0.75)
+    part.drum(.Snare, 54, earworm.rhythm(".... X... .... X... | .... X... .... X.ox", TIME, FULL, END - 1)?, gain: 0.72)
+    // the last bar runs out half a beat early, so bar 1 lands in silence
+    part.drum(.Snare, 54, earworm.rhythm(".... X... ..x. xxX.", TIME, END - 1, END)?, gain: 0.72)
+    // the wind-up: quavers, then semiquavers, stopping dead before the full theme
+    for i in 0..44u64 {
+        let quavers = i < 16
+        if quavers && i % 2 == 1 { continue }
+        let note = earworm.Note { beat: TIME.bar(WINDUP + 1) + i.to_f64() / 4.0, beats: 0.2, midi: 54 }
+        part.play(.Snare, note, 0.12 + i.to_f64() * 0.016, gain: 0.7)
+    }
+    for bar in [1u64, THEME, THEME + 4, CLIMB, CLIMB + 2, FULL, FULL + 4] {
+        part.play(.Boom {}, earworm.Note { beat: TIME.bar(bar), beats: 3.0, midi: 29 }, 1.0, gain: 0.7)
+    }
+    part
+}
+
+/// Crashes on the big entries, each with a swell that peaks as it lands.
+priv fn cymbals() -> earworm.Part fails { earworm.BadScore } {
+    let part = earworm.Part.new("cymbals", TIME, reverb: 0.3, drive: 0.35, lufs: -23.5, layer: "drums", seed: 15)
+    for bar in [1u64, THEME, CLIMB, FULL, FULL + 2, FULL + 4, FULL + 6] {
+        part.play(.Crash, earworm.Note { beat: TIME.bar(bar), beats: 6.0, midi: 60 }, 0.8, gain: 0.7, release: 1.0)
+    }
+    part.drum(.Hat {}, 60, earworm.rhythm("x.o. x.o. x.o. x.o.", TIME, THEME + 4, LAIR - 1)?, gain: 4.0, pan: 0.3)
+    part.drum(.Hat { open: true }, 60, earworm.rhythm("x... x... x... x...", TIME, FULL, END)?, gain: 4.0, pan: 0.3)
+    for bar in [THEME, CLIMB, FULL, END] {
+        let rise = TIME.beats(3.6)
+        part.play(.CymbalSwell, earworm.Note { beat: TIME.bar(bar) - rise, beats: rise, midi: 60 }, 0.7, gain: 0.45, release: 0.25)
+    }
+    part
+}
+
+/// Held inner voices under the theme, the violin line, and a swarm of short bows in the climb, the
+/// wind-up and the last four bars.
+priv fn strings(chords: Vec<earworm.Chord>, counter: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("strings", TIME, reverb: 0.35, drive: 0.1, lufs: -21.0, seed: 16)
+    part.sing(.Violins, earworm.between(counter, TIME, 1, LAIR), pan: -0.3, early: 0.12)
+    part.sing(.Violins, earworm.between(counter, TIME, LAIR, WINDUP), pan: -0.3, gain: 0.45, early: 0.12)
+    part.sing(.Violins, earworm.between(counter, TIME, FULL, END), pan: -0.3, gain: 0.9, early: 0.12)
+    part.sing(.Violas, earworm.between(counter, TIME, FULL, END), pan: 0.25, gain: 0.7, up: -12, early: 0.12)
+
+    for c in chords {
+        let theme = c.beat >= TIME.bar(THEME) && c.beat < TIME.bar(CLIMB)
+        if !theme && c.beat < TIME.bar(FULL) { continue }
+        part.play(.Violas, c.note(c.voices[1]), 0.7, gain: 0.6, pan: 0.3, attack: 0.25, release: 0.4, early: 0.12)
+        part.play(.Violas, c.note(c.voices[2]), 0.7, gain: 0.6, pan: 0.1, attack: 0.25, release: 0.4, early: 0.12)
+    }
+
+    // which chord voice each stroke takes, from the accent on
+    let order: [u64; 3] = [3, 1, 2]
+    // each swarm grows from its first force to its last; the gap leaves a hole before the next section
+    let swarms: [(u64, u64, f64, f64, f64); 3] = [(CLIMB, LAIR, 1.5, 0.35, 0.65), (WINDUP, FULL, 1.5, 0.15, 1.0), (FULL + 4, END, 0.5, 0.25, 0.3)]
+    for (from, to, gap, first, last) in swarms {
+        for t in threes(from, to, gap) {
+            let grown = (t.beat - TIME.bar(from)) / (TIME.bar(to) - TIME.bar(from))
+            let force = (first + (last - first) * grown) * (if t.place == 0 { 1.0 } else { 0.6 })
+            let low = earworm.Note { beat: t.beat, beats: 0.12, midi: earworm.chord_at(chords, t.beat).voices[order[t.place]] }
+            let high = earworm.Note { midi: low.midi + 12, ..low }
+            part.play(.Violas, low, force, gain: 2.4, pan: 0.3, attack: 0.008, release: 0.05, skip: 0.6)
+            part.play(.Violins, high, force, gain: 2.0, pan: -0.3, attack: 0.008, release: 0.05, skip: 0.6)
+        }
+    }
+    part
+}
+
+/// Horns stab the hook, then have the theme alone and low. Trumpets wait for the full theme.
+priv fn horns(riff: Vec<earworm.Note>, chords: Vec<earworm.Chord>, melody: Vec<earworm.Note>) -> earworm.Part {
+    let part = earworm.Part.new("horns", TIME, reverb: 0.42, drive: 0.3, lufs: -18.5, layer: "brass", seed: 17)
+    for n in earworm.between(riff, TIME, 1, THEME) {
+        let stab = earworm.Note { midi: n.midi + 12, ..n }
+        part.play(.Horn, stab, weight(n), gain: 0.7, pan: -0.1, attack: 0.008, release: 0.1, skip: 0.08)
+    }
+    part.sing(.Horn, earworm.between(melody, TIME, THEME, LAIR), pan: -0.15, early: 0.06)
+    part.sing(.Horn, earworm.between(melody, TIME, THEME + 4, LAIR), pan: 0.25, gain: 0.7, up: -12, early: 0.06)
+    part.sing(.Horn, earworm.between(melody, TIME, WINDUP, END), pan: -0.15, early: 0.06)
+    part.sing(.Trumpet, earworm.between(melody, TIME, FULL, END), pan: 0.12, gain: 0.9, up: 12)
+    for c in chords {
+        if c.beat < TIME.bar(FULL) { continue }
+        part.play(.Horn, c.note(c.voices[0]), 0.6, gain: 0.5, pan: 0.35, attack: 0.08, release: 0.3, early: 0.06)
+    }
+    part
+}
+
+/// Giant brass on a handful of downbeats. Keep it rare.
+priv fn braams() -> earworm.Part {
+    let part = earworm.Part.new("braams", TIME, reverb: 0.4, lufs: -24.0, layer: "brass", seed: 18)
+    let hits: [(u64, i32, f64); 6] = [(1, 29, 0.2), (3, 30, 0.6), (15, 40, 0.5), (25, 29, 0.2), (29, 30, 0.5), (31, 35, 1.0)]
+    for (bar, midi, rub) in hits {
+        let note = earworm.Note { beat: TIME.bar(bar), beats: 3.0, midi }
+        part.play(.Braam { swell: 0.15, rub }, note, 0.9, release: 0.6)
+        part.play(.Braam { swell: 0.15, rub }, earworm.Note { midi: midi + 12, ..note }, 0.9, gain: 0.6, release: 0.6)
+    }
+    part
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    provide { std.tasks.PoolTasks } { earworm.run(try piece()) }
+}

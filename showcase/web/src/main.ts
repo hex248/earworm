@@ -63,9 +63,7 @@ function hear(): Hearing {
   return { levels, off, nod };
 }
 
-stage.renderer.setAnimationLoop((now) => {
-  const pose = Math.floor((now / 1000) * LOOK.posesPerSecond);
-  if (pose === last || !seen) return;
+function show(pose: number) {
   const dt = last < 0 ? 0 : (pose - last) / LOOK.posesPerSecond;
   last = pose;
   seconds = pose / LOOK.posesPerSecond;
@@ -76,6 +74,11 @@ stage.renderer.setAnimationLoop((now) => {
     bulb.rotation.z = 0.035 * Math.sin(seconds * 1.3);
   }
   stage.render(calm.matches ? 0 : pose);
+}
+
+stage.renderer.setAnimationLoop((now) => {
+  const pose = Math.floor((now / 1000) * LOOK.posesPerSecond);
+  if (pose !== last && seen) show(pose);
 });
 
 function toggle(layer: string) {
@@ -196,4 +199,11 @@ showControls();
 // the controls grow when their buttons wrap or a piece's layers appear
 new ResizeObserver(resize).observe(find("#controls"));
 
-if (import.meta.env.DEV) Object.assign(window, { probe: { stage, worm, player } });
+if (import.meta.env.DEV) {
+  /** Stops the animation and draws one pose. */
+  const hold = (pose: number) => {
+    stage.renderer.setAnimationLoop(null);
+    show(pose);
+  };
+  Object.assign(window, { probe: { stage, worm, player, show: hold } });
+}

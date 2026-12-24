@@ -1,5 +1,3 @@
-> This tool was created entirely with Claude Opus 5.6 and has not been reviewed by a human.
-
 <img src="showcase/web/public/favicon.png" width="128" alt="A pink clay worm's head, wearing headphones" />
 
 # [earworm](https://earworm.oliverbryan.com)
